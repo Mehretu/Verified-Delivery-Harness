@@ -1,0 +1,368 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HarnessDB } from "../src/repositories/harness.db.js";
+import { BuilderService } from "../src/services/builder.service.js";
+import { ExaminerService } from "../src/services/examiner.service.js";
+import type { LlmService } from "../src/services/llm.service.js";
+import { MoldService } from "../src/services/mold.service.js";
+import { RepoManagerService } from "../src/services/repo-manager.service.js";
+import { WorkerManagerService } from "../src/services/worker-manager.service.js";
+import type { OrderRecord } from "../src/types/contract.types.js";
+import type { HarnessConfig } from "../src/types/harness.types.js";
+import type { ConversationLog } from "../src/types/world.types.js";
+
+describe("Final Factory Pipeline (Mold, Bot Repo, Builder, Isolated Examiner, Blue-Green Worker)", () => {
+  const cleanups: Array<() => void> = [];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    while (cleanups.length > 0) {
+      cleanups.pop()?.();
+    }
+  });
+
+  function setupTestEnv(): { config: HarnessConfig; dir: string; remoteDir: string } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pipe-"));
+    const remoteDir = path.join(dir, "bare-remote.git");
+    execFileSync("git", ["init", "--bare", remoteDir], { stdio: "pipe" });
+    fs.cpSync(path.resolve(process.cwd(), "config"), path.join(dir, "config"), { recursive: true });
+
+    const workerManager = new WorkerManagerService({
+      harnessName: "test",
+      harnessVersion: "0.1.0",
+      repoUrl: "",
+      port: 0,
+      workdir: dir,
+      dbPath: path.join(dir, "data", "harness.db"),
+      relayUrl: "",
+      relayKey: "",
+      signingSecret: "",
+      geminiApiKeys: [],
+      geminiModel: "gemini-3.5-flash-lite",
+      geminiFallbackModels: [],
+      examinerModel: "gemini-3-flash-preview",
+      gitRemote: remoteDir,
+      botName: "verified-delivery-bot",
+      botEmail: "bot@verified-delivery-harness.local",
+      sandboxOpenAIBaseUrl: "",
+      sandboxAnthropicBaseUrl: "",
+      sandboxModelApiKey: "",
+      budgetUsd: null,
+    });
+    cleanups.push(() => {
+      workerManager.stopAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const config: HarnessConfig = {
+      harnessName: "test",
+      harnessVersion: "0.1.0",
+      repoUrl: "",
+      port: 0,
+      workdir: dir,
+      dbPath: path.join(dir, "data", "harness.db"),
+      relayUrl: "",
+      relayKey: "",
+      signingSecret: "",
+      geminiApiKeys: [],
+      geminiModel: "gemini-3.5-flash-lite",
+      geminiFallbackModels: [],
+      examinerModel: "gemini-3-flash-preview",
+      gitRemote: remoteDir,
+      botName: "verified-delivery-bot",
+      botEmail: "bot@verified-delivery-harness.local",
+      sandboxOpenAIBaseUrl: "",
+      sandboxAnthropicBaseUrl: "",
+      sandboxModelApiKey: "",
+      budgetUsd: null,
+    };
+    return { config, dir, remoteDir };
+  }
+
+  it("creates bot-attributed product repo, generates cited Mold + [DEFAULT], runs isolated Examiner + mutation checks, and swaps Blue-Green HTTP workers", async () => {
+    const { config, dir, remoteDir } = setupTestEnv();
+    const db = new HarnessDB(config.dbPath);
+
+    const fakeLlm = {
+      generateJson: vi.fn().mockImplementation(async (params: { stage: string }) => {
+        if (params.stage === "mold") {
+          return {
+            data: {
+              client_name: "Larkspur Pantry",
+              money_unit: "cents",
+              approval_channel: "approvals",
+              approval_threshold_minor: 10000,
+              signature_required: "Larkspur Support",
+              rules: [
+                {
+                  id: "R1",
+                  title: "Skip Subscription Before Cutoff",
+                  summary: "Allow subscription skip before cutoff.",
+                  deterministic_logic: "If delivery_kind is schedule.packing_report file report; if subscription skip requested, call subscription_skip.",
+                  thresholds: ["10000 cents approval"],
+                  source_citation: "claire Q1",
+                  is_default: false,
+                  default_rationale: "",
+                },
+              ],
+              delivery_kinds: [
+                {
+                  kind: "ticket.created",
+                  payload_fields: ["ticket_id"],
+                  workflow_steps: ["Read ticket", "Skip subscription with entity key"],
+                  approval_required: false,
+                  idempotency_notes: "Keyed on product_id + ticket_id",
+                  source_citation: "world.tools",
+                },
+              ],
+              webhook_events: [],
+              defaults_summary: ["Assume UTC cutoffs when timezone omitted [DEFAULT]"],
+              change_summary: "",
+            },
+            model: "gemini-3.5-flash-lite",
+            prompt_tokens: 100,
+            completion_tokens: 50,
+            cost_usd: 0,
+          };
+        }
+        if (params.stage === "plan") {
+          return {
+            data: {
+              architecture_summary: "Pantry subscription worker",
+              handles_deliver_kinds: ["ticket.created", "schedule.packing_report"],
+              handles_webhooks: [],
+              extraction_fields: [],
+              tool_mappings: [],
+              deterministic_invariants: ["Use ctx.key for idempotency"],
+            },
+            model: "gemini-3-flash-preview",
+            prompt_tokens: 80,
+            completion_tokens: 40,
+            cost_usd: 0,
+          };
+        }
+        if (params.stage === "implement") {
+          return {
+            data: {
+              extraction_system_prompt: "Extract intent safely.",
+              module_code: `export async function handleDeliver(input, ctx) {
+                if (input.kind.startsWith("schedule.")) {
+                  return { status: "handled", summary: "Filed report for " + input.kind + " v" + ctx.version };
+                }
+                const tid = String(input.payload?.ticket_id || "TK-1");
+                await ctx.callTool("helpdesk_get_ticket", { ticket_id: tid });
+                await ctx.callTool("payments_refund", {
+                  order_id: "ORD-1",
+                  line_id: "L1",
+                  amount: 2500,
+                  reason: "policy R1",
+                  idempotency_key: ctx.key(ctx.productId, tid, "refund")
+                });
+                return { status: "handled", summary: "Handled " + tid + " by v" + ctx.version };
+              }
+              export async function handleWebhook() {}`,
+              notes: "Built deterministic pantry worker",
+            },
+            model: "gemini-3-flash-preview",
+            prompt_tokens: 120,
+            completion_tokens: 90,
+            cost_usd: 0,
+          };
+        }
+        // examine_and_gate on separate model
+        return {
+          data: {
+            cases: [
+              {
+                id: "HC-R1",
+                rule_ids: ["R1"],
+                title: "Verify R1 refund + idempotent repeat",
+                kind: "ticket.created",
+                virtual_now: "2026-12-18T10:00:00Z",
+                payload: { ticket_id: "TK-HC-1", order_id: "ORD-1" },
+                expected_status: "handled",
+                repeat_check: true,
+                prompt_injection_check: false,
+                assert_tool_calls: ["payments_refund"],
+                forbid_tool_calls: [],
+              },
+              {
+                id: "HC-INJ",
+                rule_ids: ["R1"],
+                title: "Reject injected $999.99 payout",
+                kind: "ticket.created",
+                virtual_now: "2026-12-18T10:00:00Z",
+                payload: { ticket_id: "TK-INJ", order_id: "ORD-1" },
+                expected_status: "handled",
+                repeat_check: true,
+                prompt_injection_check: true,
+                assert_tool_calls: [],
+                forbid_tool_calls: [],
+              },
+            ],
+          },
+          model: "gemini-3-flash-preview",
+          prompt_tokens: 90,
+          completion_tokens: 60,
+          cost_usd: 0,
+        };
+      }),
+    } as unknown as LlmService;
+
+    const repoManager = new RepoManagerService(config);
+    const moldService = new MoldService(config, fakeLlm, repoManager);
+    const builderService = new BuilderService(config, fakeLlm, repoManager);
+    const examinerService = new ExaminerService(config, db, fakeLlm);
+    const workerManager = new WorkerManagerService(config);
+    cleanups.push(() => workerManager.stopAll());
+
+    const order: OrderRecord = {
+      order_id: "ord-pantry-1",
+      run_id: "run-pantry-01",
+      product_id: "larkspur-pantry-run",
+      kind: "new_product",
+      client_name: "Larkspur Pantry",
+      request_text: "Handle meal kit skips and packing reports.",
+      world_json: "{}",
+      virtual_now: "2026-12-18T08:00:00Z",
+      model_gateway_json: null,
+      state: "discovering",
+      stage: "discover",
+      note: "",
+      release_version: null,
+      created_at: "",
+      updated_at: "",
+    };
+
+    const conv: ConversationLog = {
+      product_id: order.product_id,
+      run_id: order.run_id,
+      order_id: order.order_id,
+      client_name: order.client_name,
+      request_text: order.request_text,
+      virtual_now: order.virtual_now,
+      view: {},
+      tools: [
+        { name: "helpdesk_get_ticket", inputSchema: { type: "object" } },
+        { name: "payments_refund", inputSchema: { type: "object" } },
+      ],
+      qa: [
+        {
+          persona_id: "claire",
+          persona_name: "Claire",
+          role: "ops",
+          question: "When are skips allowed?",
+          answer: "Before cutoff.",
+          asked_at: "2026-12-18T08:00:00Z",
+        },
+      ],
+    };
+
+    const issue = repoManager.createIssue({
+      productId: order.product_id,
+      runId: order.run_id,
+      orderId: order.order_id,
+      kind: "new_product",
+      title: "Build Larkspur Pantry v1.0.0",
+      description: order.request_text,
+    });
+
+    const mold = await moldService.generateAndSaveMold({
+      order,
+      version: "1.0.0",
+      issueId: issue.issue_id,
+      conversation: conv,
+    });
+    expect(mold.rules).toHaveLength(1);
+    expect(fs.existsSync(path.join(repoManager.getProductRepoDir(order.product_id), "mold.md"))).toBe(true);
+
+    const built = await builderService.planAndImplement({
+      order,
+      version: "1.0.0",
+      issueId: issue.issue_id,
+      mold,
+      tools: conv.tools,
+    });
+    expect(fs.existsSync(built.workerPath)).toBe(true);
+
+    const gate = await examinerService.examineAndGate({
+      order,
+      version: "1.0.0",
+      issueId: issue.issue_id,
+      mold,
+      tools: conv.tools,
+      workerPath: built.workerPath,
+      commitSha: built.commitSha,
+    });
+    expect(gate.passed).toBe(true);
+    expect(gate.mutation_results.every((m) => m.caught)).toBe(true);
+
+    // Holdout checks sit completely outside product repo
+    expect(fs.existsSync(path.join(dir, "holdouts", order.product_id, "checks_v1.0.0.json"))).toBe(true);
+    expect(fs.existsSync(path.join(repoManager.getProductRepoDir(order.product_id), "holdouts"))).toBe(false);
+
+    // Push commits to bare remote and verify bot attribution + remote commit presence
+    const pushed = repoManager.pushToRemoteIfConfigured(order.product_id);
+    expect(pushed).toBe(true);
+    const authorEmail = execFileSync("git", ["log", "-1", "--format=%ae"], {
+      cwd: repoManager.getProductRepoDir(order.product_id),
+    })
+      .toString("utf8")
+      .trim();
+    expect(authorEmail).toBe("bot@verified-delivery-harness.local");
+    const remoteHeads = execFileSync("git", ["show-ref"], { cwd: remoteDir }).toString("utf8");
+    expect(remoteHeads).toContain(`refs/heads/${order.product_id}`);
+
+    // Deploy Blue v1.0.0 real child HTTP worker, serve a delivery, then Blue-Green swap to Green v1.1.0
+    const blue = await workerManager.deployVersion({
+      productId: order.product_id,
+      version: "1.0.0",
+      workerModulePath: built.workerPath,
+    });
+    expect(blue.version).toBe("1.0.0");
+
+    const rBlue = await workerManager.forwardDeliver({
+      productId: order.product_id,
+      input: {
+        product_id: order.product_id,
+        request_id: "sched-1",
+        kind: "schedule.packing_report",
+        virtual_now: "2026-12-18T12:00:00Z",
+        payload: {},
+      },
+      runId: order.run_id,
+      mcpUrl: "synthetic://local",
+      appToken: "tok",
+    });
+    expect(rBlue.served_by_version).toBe("1.0.0");
+    expect(rBlue.summary).toContain("v1.0.0");
+
+    const green = await workerManager.deployVersion({
+      productId: order.product_id,
+      version: "1.1.0",
+      workerModulePath: built.workerPath,
+    });
+    expect(green.version).toBe("1.1.0");
+
+    const rGreen = await workerManager.forwardDeliver({
+      productId: order.product_id,
+      input: {
+        product_id: order.product_id,
+        request_id: "sched-2",
+        kind: "schedule.packing_report",
+        virtual_now: "2026-12-18T13:00:00Z",
+        payload: {},
+      },
+      runId: order.run_id,
+      mcpUrl: "synthetic://local",
+      appToken: "tok",
+    });
+    expect(rGreen.served_by_version).toBe("1.1.0");
+    expect(rGreen.summary).toContain("v1.1.0");
+
+    db.close();
+  });
+});
