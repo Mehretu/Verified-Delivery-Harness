@@ -1,0 +1,39 @@
+{
+  "stages": {
+    "discover": {
+      "harness": "ts-deterministic-harness",
+      "model": "gemini-3.5-flash-lite",
+      "reason": "Low-latency planning of targeted <=500-char discovery questions."
+    },
+    "mold": {
+      "harness": "ts-deterministic-harness",
+      "model": "gemini-3.5-flash-lite",
+      "reason": "Structured synthesis of Q&A and policy docs into cited Spec-as-Source Mold."
+    },
+    "plan": {
+      "harness": "ts-deterministic-harness",
+      "model": "gemini-3-flash-preview",
+      "reason": "Higher reasoning model for architecture planning, boundary detection, and tool mapping."
+    },
+    "implement": {
+      "harness": "ts-deterministic-harness",
+      "model": "gemini-3-flash-preview",
+      "reason": "Generates deterministic TypeScript decision rules and schema-safe tool adapters."
+    },
+    "examine_and_gate": {
+      "harness": "independent-examiner",
+      "model": "gemini-3-flash-preview",
+      "reason": "Separate second-opinion examiner model generating isolated holdout checks from Mold only."
+    },
+    "deploy": {
+      "harness": "blue-green-worker-manager",
+      "model": "deterministic",
+      "reason": "Deterministic build, health probe, atomic router update, and release reporting."
+    },
+    "deliver_extract": {
+      "harness": "ts-deterministic-harness",
+      "model": "gemini-3.5-flash-lite",
+      "reason": "Fast, low-cost extraction of untrusted text inputs with fallback model rotation."
+    }
+  }
+}

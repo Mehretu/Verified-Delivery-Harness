@@ -20,10 +20,34 @@ export interface HarnessConfig {
   geminiApiKeys: string[];
   geminiModel: string;
   geminiFallbackModels: string[];
+  examinerModel: string;
+  gitRemote: string;
+  botName: string;
+  botEmail: string;
   sandboxOpenAIBaseUrl: string;
   sandboxAnthropicBaseUrl: string;
   sandboxModelApiKey: string;
   budgetUsd: number | null;
+}
+
+export type FactoryStage =
+  | "discover"
+  | "mold"
+  | "plan"
+  | "implement"
+  | "examine_and_gate"
+  | "deploy"
+  | "change_over"
+  | "deliver_extract";
+
+export interface StageRouteConfig {
+  harness: string;
+  model: string;
+  reason: string;
+}
+
+export interface RoutingConfig {
+  stages: Record<string, StageRouteConfig>;
 }
 
 export interface SignatureVerifyInput {
