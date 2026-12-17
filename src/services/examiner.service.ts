@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { HarnessDB } from "../repositories/harness.db.js";
 import { appendLedgerEntry, saveGateReport } from "../repositories/log.repository.js";
-import { buildWorkerContext } from "../runtime/worker-host.js";
+import { adaptArgsToToolSchema, buildWorkerContext } from "../runtime/worker-host.js";
 import { ExaminerTestSuiteSchema } from "../schemas/factory.schema.js";
 import type {
   ExaminerCaseResult,
@@ -157,7 +157,7 @@ export class ExaminerService {
             tools: tools.map((t) => ({ name: t.name, inputSchema: t.inputSchema })),
           }),
         }),
-        timeoutMs: 45000,
+        timeoutMs: 25000,
       });
       suite = res.data;
       modelUsed = res.model;
@@ -305,8 +305,24 @@ export class ExaminerService {
 
         // Override callTool & extractJson with deterministic isolated holdout simulator
         ctx.callTool = async (name: string, args: Record<string, unknown> = {}) => {
-          recordedCalls.push({ runIdx: r, tool: name, args });
-          const idem = typeof args.idempotency_key === "string" ? args.idempotency_key : "";
+          const schema = toolMap.get(name)?.inputSchema ?? null;
+          const adaptedArgs = adaptArgsToToolSchema(
+            name,
+            args,
+            schema,
+            ctx.key(order.product_id, name, String(args.ticket_id ?? args.order_id ?? args.id ?? tc.id))
+          );
+          if (schema && Array.isArray((schema as { required?: string[] }).required)) {
+            const reqKeys = (schema as { required: string[] }).required;
+            const missing = reqKeys.filter((k) => adaptedArgs[k] === undefined);
+            if (missing.length > 0) {
+              throw new Error(
+                `World tool ${name} failed: {"ok":false,"error":{"code":"invalid_args","message":"Missing required args: ${missing.join(", ")}"}}`
+              );
+            }
+          }
+          recordedCalls.push({ runIdx: r, tool: name, args: adaptedArgs });
+          const idem = typeof adaptedArgs.idempotency_key === "string" ? adaptedArgs.idempotency_key : "";
           if (idem && seenIdempotencyKeys.has(`${name}:${idem}`)) {
             return { ok: true, replayed: true };
           }

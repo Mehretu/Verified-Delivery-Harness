@@ -58,6 +58,113 @@ function parseCalendarDayUtc(dateStr: string): number {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
+function unwrapProperties(schema: Record<string, unknown> | null): {
+  props: Record<string, Record<string, unknown>>;
+  required: string[];
+} {
+  if (!schema) return { props: {}, required: [] };
+  const props =
+    schema.properties && typeof schema.properties === "object"
+      ? (schema.properties as Record<string, Record<string, unknown>>)
+      : {};
+  const required = Array.isArray(schema.required) ? schema.required.map(String) : [];
+  return { props, required };
+}
+
+const TOOL_ARG_ALIAS_GROUPS: string[][] = [
+  ["ticket_id", "id"],
+  ["order_id", "id"],
+  ["page_id", "id", "slug", "name"],
+  ["customer_id", "customer", "email", "customer_email"],
+  ["text", "body", "message", "reply", "note", "content"],
+  ["channel", "channel_name"],
+  ["amount", "amount_cents", "cents"],
+  ["subject", "title", "summary"],
+  ["line_id", "item_id"],
+];
+
+/**
+ * Normalizes worker-supplied tool arguments against the MCP tool's declared JSON inputSchema.
+ * Prevents `invalid_args` when a generated worker guesses e.g. `ticket_id` vs `id` or `text` vs `body`.
+ */
+export function adaptArgsToToolSchema(
+  toolName: string,
+  rawArgs: Record<string, unknown>,
+  schema: Record<string, unknown> | null,
+  fallbackIdempotencyKey: string
+): Record<string, unknown> {
+  const cleanedRaw: Record<string, unknown> = { ...rawArgs };
+  for (const chKey of ["channel", "channel_name"]) {
+    if (typeof cleanedRaw[chKey] === "string") {
+      cleanedRaw[chKey] = (cleanedRaw[chKey] as string).replace(/^#+/, "");
+    }
+  }
+
+  const { props } = unwrapProperties(schema);
+  const allowedKeys = Object.keys(props);
+  if (allowedKeys.length === 0) {
+    return cleanedRaw;
+  }
+
+  const allowedSet = new Set(allowedKeys);
+  const out: Record<string, unknown> = {};
+
+  for (const [k, v] of Object.entries(cleanedRaw)) {
+    if (allowedSet.has(k) && v !== undefined) {
+      out[k] = v;
+    }
+  }
+
+  // Map common aliases onto declared schema properties
+  for (const group of TOOL_ARG_ALIAS_GROUPS) {
+    // Only map generic `id` when tool domain matches
+    if (group.includes("ticket_id") && !toolName.includes("helpdesk") && !toolName.includes("ticket")) {
+      continue;
+    }
+    if (
+      group.includes("order_id") &&
+      !toolName.includes("order") &&
+      !toolName.includes("payment") &&
+      !toolName.includes("refund") &&
+      !toolName.includes("credit")
+    ) {
+      continue;
+    }
+    if (group.includes("page_id") && !toolName.includes("policy")) {
+      continue;
+    }
+
+    const targetKey = group.find((k) => allowedSet.has(k) && out[k] === undefined);
+    if (!targetKey) continue;
+
+    for (const srcKey of group) {
+      if (cleanedRaw[srcKey] !== undefined && cleanedRaw[srcKey] !== "") {
+        out[targetKey] = cleanedRaw[srcKey];
+        break;
+      }
+    }
+  }
+
+  if (allowedSet.has("idempotency_key") && !out.idempotency_key) {
+    out.idempotency_key = fallbackIdempotencyKey;
+  }
+
+  // Coerce basic primitive types declared in schema
+  for (const [k, val] of Object.entries(out)) {
+    const propType = props[k]?.type;
+    if ((propType === "integer" || propType === "number") && typeof val === "string") {
+      const n = Number(val);
+      if (Number.isFinite(n)) {
+        out[k] = propType === "integer" ? Math.round(n) : n;
+      }
+    } else if (propType === "string" && typeof val === "number") {
+      out[k] = String(val);
+    }
+  }
+
+  return out;
+}
+
 export function buildWorkerContext(params: {
   version: string;
   productId: string;
@@ -74,6 +181,13 @@ export function buildWorkerContext(params: {
     for (const t of tools) params.toolCache.set(t.name, t);
   };
 
+  const makeKey = (...parts: Array<string | number>) =>
+    crypto
+      .createHash("sha256")
+      .update(parts.map(String).join(":"))
+      .digest("hex")
+      .slice(0, 32);
+
   return {
     version: params.version,
     productId: params.productId,
@@ -83,7 +197,30 @@ export function buildWorkerContext(params: {
         throw new Error(`No world client available for tool ${name}`);
       }
       await ensureTools();
-      return await params.world.callTool(name, args);
+      const schema = params.toolCache.get(name)?.inputSchema ?? null;
+      const entityHint = String(
+        args.ticket_id ?? args.order_id ?? args.id ?? args.approval_id ?? params.runId
+      );
+      const adaptedArgs = adaptArgsToToolSchema(
+        name,
+        args,
+        schema,
+        makeKey(params.productId, name, entityHint)
+      );
+      try {
+        return await params.world.callTool(name, adaptedArgs);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes("invalid_args")) {
+          log.warn("World tool rejected arguments", {
+            tool: name,
+            sentArgs: adaptedArgs,
+            schemaProps: schema ? Object.keys((schema.properties as Record<string, unknown>) ?? {}) : [],
+            schemaRequired: schema?.required ?? [],
+          });
+        }
+        throw err;
+      }
     },
     hasTool: (name: string) => params.toolCache.has(name),
     getToolSchema: (name: string) => params.toolCache.get(name)?.inputSchema ?? null,
@@ -99,12 +236,7 @@ export function buildWorkerContext(params: {
       });
       return res.data;
     },
-    key: (...parts) =>
-      crypto
-        .createHash("sha256")
-        .update(parts.map(String).join(":"))
-        .digest("hex")
-        .slice(0, 32),
+    key: makeKey,
     storeGet: <T = unknown>(scope: string, k: string) =>
       params.db.getCachedResponse<T>(`worker:${params.productId}:${scope}`, k),
     storePut: (scope: string, k: string, value: unknown) => {
@@ -172,6 +304,11 @@ async function startWorkerHost() {
     });
 
     try {
+      if (world && toolCache.size === 0) {
+        const listed = await world.listTools().catch(() => []);
+        for (const t of listed) toolCache.set(t.name, t);
+      }
+
       if (actionPath === "/deliver") {
         const input = body.input as Parameters<WorkerModule["handleDeliver"]>[0];
         const out = await mod.handleDeliver(input, ctx);

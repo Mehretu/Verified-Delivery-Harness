@@ -225,7 +225,7 @@ export class MoldService {
         userPrompt: renderPromptTemplate(prompts.userPromptTemplate, {
           payloadJson: JSON.stringify(payload),
         }),
-        timeoutMs: 45000,
+        timeoutMs: 25000,
       });
 
       moldSpec = {

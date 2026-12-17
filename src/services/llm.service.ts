@@ -61,13 +61,44 @@ export class LlmService {
   private extractJsonBlock(rawText: string): string {
     const trimmed = rawText.trim();
     const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-    if (fenceMatch) return fenceMatch[1].trim();
-    const firstBrace = trimmed.indexOf("{");
-    const lastBrace = trimmed.lastIndexOf("}");
-    if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return trimmed.slice(firstBrace, lastBrace + 1);
+    const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
+
+    // Scan for the first balanced {...} JSON object ignoring braces inside strings
+    const start = candidate.indexOf("{");
+    if (start === -1) return candidate;
+
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < candidate.length; i++) {
+      const ch = candidate[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\" && inString) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+      if (inString) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          return candidate.slice(start, i + 1);
+        }
+      }
     }
-    return trimmed;
+
+    const lastBrace = candidate.lastIndexOf("}");
+    if (lastBrace > start) {
+      return candidate.slice(start, lastBrace + 1);
+    }
+    return candidate;
   }
 
   async generateJson<T>(params: {
@@ -238,6 +269,16 @@ export class LlmService {
             keyIndex: idx,
             error: err instanceof Error ? err.message : String(err),
           });
+          // If the model responded with valid HTTP 200 but failed JSON/Zod validation,
+          // switching keys on the same model rarely helps; move on to the fallback model faster.
+          const errMsg = err instanceof Error ? err.message : String(err);
+          const isTimeoutOrNet =
+            errMsg.includes("timeout") ||
+            errMsg.includes("AbortError") ||
+            errMsg.includes("fetch failed");
+          if (!isTimeoutOrNet && attempt >= 0) {
+            break;
+          }
         }
       }
 

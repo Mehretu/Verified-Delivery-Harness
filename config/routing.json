@@ -7,23 +7,23 @@
     },
     "mold": {
       "harness": "ts-deterministic-harness",
-      "model": "gemini-3.5-flash-lite",
-      "reason": "Structured synthesis of Q&A and policy docs into cited Spec-as-Source Mold."
+      "model": "gemini-3.1-flash-lite",
+      "reason": "Fast structured synthesis of Q&A and policy docs into cited Spec-as-Source Mold (avoids preview 45s stalls)."
     },
     "plan": {
       "harness": "ts-deterministic-harness",
-      "model": "gemini-3-flash-preview",
-      "reason": "Higher reasoning model for architecture planning, boundary detection, and tool mapping."
+      "model": "gemini-3.1-flash-lite",
+      "reason": "Fast architecture planning, boundary detection, and schema-matched tool mapping within change-over SLA."
     },
     "implement": {
       "harness": "ts-deterministic-harness",
-      "model": "gemini-3-flash-preview",
-      "reason": "Generates deterministic TypeScript decision rules and schema-safe tool adapters."
+      "model": "gemini-3.1-flash-lite",
+      "reason": "Low-latency deterministic ESM worker generation with automatic fallback to gemini-3.5-flash-lite / gemini-3-flash-preview."
     },
     "examine_and_gate": {
       "harness": "independent-examiner",
-      "model": "gemini-3-flash-preview",
-      "reason": "Separate second-opinion examiner model generating isolated holdout checks from Mold only."
+      "model": "gemini-3.5-flash-lite",
+      "reason": "Separate second-opinion model family generating isolated holdout checks from Mold only (isolated from implementer)."
     },
     "deploy": {
       "harness": "blue-green-worker-manager",

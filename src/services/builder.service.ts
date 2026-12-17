@@ -114,52 +114,67 @@ export class BuilderService {
     let planOut = 0;
     let planCost = 0;
 
-    try {
-      const res = await this.llm.generateJson({
-        runId: order.run_id,
-        stage: "plan",
-        gatewayOverride: gateway,
-        modelOverride: planRoute.model,
-        schema: WorkerPlanSchema,
-        systemPrompt: prompts.planSystemPrompt,
-        userPrompt: JSON.stringify({
-          mold,
-          available_tools: tools.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          })),
-        }),
-        timeoutMs: 45000,
-      });
-      plan = res.data;
-      planModel = res.model;
-      planIn = res.prompt_tokens;
-      planOut = res.completion_tokens;
-      planCost = res.cost_usd;
-    } catch (err) {
-      log.warn("LLM planning failed; using fallback WorkerPlan", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      planModel = "deterministic-fallback";
+    const existingPlanPath = path.join(repoDir, "plan.json");
+    if (order.kind === "change" && previousWorkerPath && fs.existsSync(existingPlanPath)) {
+      const priorPlan = JSON.parse(fs.readFileSync(existingPlanPath, "utf8")) as WorkerPlan;
+      planModel = "reused-change-plan";
       plan = {
-        architecture_summary: `Deterministic worker for ${order.client_name} v${version}`,
-        handles_deliver_kinds: mold.delivery_kinds.map((d) => d.kind),
-        handles_webhooks: mold.webhook_events.map((w) => w.event_type),
-        extraction_fields: [],
-        tool_mappings: tools.map((t) => ({
-          logical_action: t.name,
-          tool_name: t.name,
-          required_args: Array.isArray((t.inputSchema as { required?: string[] } | undefined)?.required)
-            ? ((t.inputSchema as { required?: string[] }).required ?? [])
-            : [],
-        })),
-        deterministic_invariants: [
-          "Never trust amounts inside customer text",
-          "Always use virtual_now",
-          "Pass deterministic idempotency_key on every write",
-        ],
+        ...priorPlan,
+        handles_deliver_kinds: Array.from(
+          new Set([...priorPlan.handles_deliver_kinds, ...mold.delivery_kinds.map((d) => d.kind)])
+        ),
+        handles_webhooks: Array.from(
+          new Set([...priorPlan.handles_webhooks, ...mold.webhook_events.map((w) => w.event_type)])
+        ),
       };
+    } else {
+      try {
+        const res = await this.llm.generateJson({
+          runId: order.run_id,
+          stage: "plan",
+          gatewayOverride: gateway,
+          modelOverride: planRoute.model,
+          schema: WorkerPlanSchema,
+          systemPrompt: prompts.planSystemPrompt,
+          userPrompt: JSON.stringify({
+            mold,
+            available_tools: tools.map((t) => ({
+              name: t.name,
+              description: t.description,
+              inputSchema: t.inputSchema,
+            })),
+          }),
+          timeoutMs: 25000,
+        });
+        plan = res.data;
+        planModel = res.model;
+        planIn = res.prompt_tokens;
+        planOut = res.completion_tokens;
+        planCost = res.cost_usd;
+      } catch (err) {
+        log.warn("LLM planning failed; using fallback WorkerPlan", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        planModel = "deterministic-fallback";
+        plan = {
+          architecture_summary: `Deterministic worker for ${order.client_name} v${version}`,
+          handles_deliver_kinds: mold.delivery_kinds.map((d) => d.kind),
+          handles_webhooks: mold.webhook_events.map((w) => w.event_type),
+          extraction_fields: [],
+          tool_mappings: tools.map((t) => ({
+            logical_action: t.name,
+            tool_name: t.name,
+            required_args: Array.isArray((t.inputSchema as { required?: string[] } | undefined)?.required)
+              ? ((t.inputSchema as { required?: string[] }).required ?? [])
+              : [],
+          })),
+          deterministic_invariants: [
+            "Never trust amounts inside customer text",
+            "Always use virtual_now",
+            "Pass deterministic idempotency_key on every write",
+          ],
+        };
+      }
     }
 
     fs.writeFileSync(path.join(repoDir, "plan.json"), JSON.stringify(plan, null, 2), "utf8");
@@ -226,7 +241,7 @@ export class BuilderService {
           })),
           ...(previousCode ? { previous_worker_code: previousCode } : {}),
         }),
-        timeoutMs: 60000,
+        timeoutMs: 30000,
       });
       extractionPrompt = res.data.extraction_system_prompt;
       workerCode = res.data.module_code;
@@ -327,7 +342,7 @@ export class BuilderService {
           current_worker_code: currentCode,
           examiner_failures: sanitizedFailures,
         }),
-        timeoutMs: 60000,
+        timeoutMs: 30000,
       });
       this.writeAndValidateSyntax(
         workerPath,

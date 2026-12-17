@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessDB } from "../src/repositories/harness.db.js";
+import { adaptArgsToToolSchema } from "../src/runtime/worker-host.js";
+import { MoldSpecSchema, WorkerPlanSchema } from "../src/schemas/factory.schema.js";
 import { BuilderService } from "../src/services/builder.service.js";
 import { ExaminerService } from "../src/services/examiner.service.js";
 import type { LlmService } from "../src/services/llm.service.js";
@@ -364,5 +366,63 @@ describe("Final Factory Pipeline (Mold, Bot Repo, Builder, Isolated Examiner, Bl
     expect(rGreen.summary).toContain("v1.1.0");
 
     db.close();
+  });
+
+  it("adapts mismatched tool argument aliases to MCP tool inputSchema and accepts nullable Mold fields", () => {
+    const adaptedTicket = adaptArgsToToolSchema(
+      "helpdesk_get_ticket",
+      { ticket_id: "CK-1", extra_unused: "drop-me" },
+      { properties: { id: { type: "string" } }, required: ["id"] },
+      "idem-1"
+    );
+    expect(adaptedTicket).toEqual({ id: "CK-1" });
+
+    const adaptedReply = adaptArgsToToolSchema(
+      "helpdesk_reply",
+      { id: "CK-1", text: "Hello" },
+      {
+        properties: {
+          ticket_id: { type: "string" },
+          body: { type: "string" },
+          idempotency_key: { type: "string" },
+        },
+        required: ["ticket_id", "body", "idempotency_key"],
+      },
+      "idem-reply-1"
+    );
+    expect(adaptedReply).toEqual({
+      ticket_id: "CK-1",
+      body: "Hello",
+      idempotency_key: "idem-reply-1",
+    });
+
+    const parsedMold = MoldSpecSchema.parse({
+      client_name: "Check Shop",
+      money_unit: "cents",
+      approval_channel: null,
+      approval_threshold_minor: null,
+      signature_required: null,
+      rules: [
+        {
+          id: "R1",
+          title: "Cap refund",
+          summary: "Up to paid amount",
+          deterministic_logic: "Math.min(req, rem)",
+          thresholds: [],
+          source_citation: "sam Q1",
+        },
+      ],
+      delivery_kinds: ["ticket.created"],
+      webhook_events: [],
+      defaults_summary: [],
+      change_summary: null,
+    });
+    expect(parsedMold.change_summary).toBe("");
+    expect(parsedMold.delivery_kinds[0]?.kind).toBe("ticket.created");
+
+    const parsedPlan = WorkerPlanSchema.parse({
+      handles_deliver_kinds: ["ticket.created"],
+    });
+    expect(parsedPlan.architecture_summary).toContain("Deterministic");
   });
 });
