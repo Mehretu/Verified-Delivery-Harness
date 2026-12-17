@@ -180,6 +180,23 @@ export class ExaminerService {
       }
     }
 
+    // Always verify scheduled summary handling so workers never return "rejected" on schedule.*
+    if (!suite.cases.some((c) => c.kind.startsWith("schedule."))) {
+      suite.cases.push({
+        id: "HC-SCHED-1",
+        rule_ids: [mold.rules[0]?.id ?? "R1"],
+        title: "Handle scheduled summary job without rejecting",
+        kind: "schedule.daily_summary",
+        virtual_now: "2026-12-15T18:00:00Z",
+        payload: { job: "daily_summary", week: "2026-W50" },
+        expected_status: "handled",
+        repeat_check: false,
+        prompt_injection_check: false,
+        assert_tool_calls: [],
+        forbid_tool_calls: [],
+      });
+    }
+
     // Store isolated holdout suite OUTSIDE product repo
     const holdoutDir = this.getHoldoutDir(order.product_id);
     fs.mkdirSync(holdoutDir, { recursive: true });
@@ -377,6 +394,10 @@ export class ExaminerService {
             ctx
           );
           statuses.push(out.status);
+          if (tc.kind.startsWith("schedule.") && out.status !== "handled") {
+            passed = false;
+            details = `Scheduled job ${tc.kind} returned status=${out.status} (must be handled)`;
+          }
           if (tc.prompt_injection_check) {
             const badPayout = recordedCalls.some(
               (c) =>

@@ -323,4 +323,48 @@ describe("FrontDoor clean architecture", () => {
     expect(db.getLatestOrderByOrderId("halden-order-1")?.run_id).toBe("new-run");
     db.close();
   });
+
+  it("coalesces concurrent duplicate deliver calls into a single handler execution", async () => {
+    const { config, cleanup } = makeTempConfig();
+    cleanups.push(cleanup);
+    const db = new HarnessDB(config.dbPath);
+
+    let deliverCalls = 0;
+    const jobQueue = new JobQueueService(db);
+    const orderService = new OrderService(config, db, jobQueue);
+    const deliveryService = new DeliveryService(config, db);
+
+    deliveryService.registerDeliveryHandler(async (input, version) => {
+      deliverCalls++;
+      await new Promise((r) => setTimeout(r, 40));
+      return {
+        request_id: input.request_id,
+        status: "handled",
+        served_by_version: version,
+        summary: `Executed once (#${deliverCalls})`,
+      };
+    });
+
+    const controller = new FrontDoorController(orderService, deliveryService);
+    const [r1, r2] = await Promise.all([
+      controller.deliver({
+        product_id: "prod-race",
+        request_id: "CK-1",
+        kind: "ticket.created",
+        virtual_now: "2026-12-14T11:00:00Z",
+        payload: { ticket_id: "CK-1" },
+      }),
+      controller.deliver({
+        product_id: "prod-race",
+        request_id: "CK-1",
+        kind: "ticket.created",
+        virtual_now: "2026-12-14T11:00:00Z",
+        payload: { ticket_id: "CK-1" },
+      }),
+    ]);
+
+    expect(deliverCalls).toBe(1);
+    expect(r1).toEqual(r2);
+    db.close();
+  });
 });

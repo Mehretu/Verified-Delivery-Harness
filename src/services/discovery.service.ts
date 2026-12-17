@@ -217,7 +217,7 @@ export class DiscoveryService {
           costUsd += planned.cost_usd;
           modelUsed = planned.model;
 
-          if (planned.data.done || planned.data.questions.length === 0) {
+          if (planned.data.questions.length === 0 || (planned.data.done && qa.length >= 4)) {
             break;
           }
 

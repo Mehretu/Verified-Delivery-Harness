@@ -13,6 +13,8 @@ const log = createLogger("delivery-service");
 export class DeliveryService {
   private deliveryHandler: ProductDeliveryHandler | null = null;
   private webhookHandler: OutboundWebhookHandler | null = null;
+  private readonly inFlightDeliveries = new Map<string, Promise<DeliverResult>>();
+  private readonly inFlightWebhooks = new Map<string, Promise<{ received: boolean }>>();
 
   constructor(
     private readonly config: HarnessConfig,
@@ -28,9 +30,6 @@ export class DeliveryService {
   }
 
   async deliver(input: DeliverInput): Promise<DeliverResult> {
-    const startedAt = Date.now();
-    const receivedAt = new Date(startedAt).toISOString();
-
     const deliverDedupeKey = `${input.product_id}:${input.request_id}`;
     const cached = this.db.getCachedResponse<DeliverResult>("deliver", deliverDedupeKey);
     if (cached) {
@@ -41,6 +40,30 @@ export class DeliveryService {
       });
       return cached;
     }
+
+    const existingFlight = this.inFlightDeliveries.get(deliverDedupeKey);
+    if (existingFlight) {
+      log.info("Concurrent duplicate deliver awaiting in-flight result", {
+        product_id: input.product_id,
+        request_id: input.request_id,
+        kind: input.kind,
+      });
+      return await existingFlight;
+    }
+
+    const promise = this.executeDeliverOnce(input, deliverDedupeKey).finally(() => {
+      this.inFlightDeliveries.delete(deliverDedupeKey);
+    });
+    this.inFlightDeliveries.set(deliverDedupeKey, promise);
+    return await promise;
+  }
+
+  private async executeDeliverOnce(
+    input: DeliverInput,
+    deliverDedupeKey: string
+  ): Promise<DeliverResult> {
+    const startedAt = Date.now();
+    const receivedAt = new Date(startedAt).toISOString();
 
     const route = this.db.getProductRoute(input.product_id);
     const activeVersion = route?.active_version ?? "1.0.0";
@@ -110,16 +133,29 @@ export class DeliveryService {
         log.info("Duplicate webhook ignored", { webhook_id: webhookId });
         return cached;
       }
+      const inFlight = this.inFlightWebhooks.get(webhookId);
+      if (inFlight) {
+        log.info("Concurrent duplicate webhook awaiting in-flight completion", { webhook_id: webhookId });
+        return await inFlight;
+      }
     }
 
-    if (this.webhookHandler) {
-      await this.webhookHandler(event);
-    }
+    const execPromise = (async () => {
+      if (this.webhookHandler) {
+        await this.webhookHandler(event);
+      }
+      const ack = { received: true };
+      if (webhookId) {
+        this.db.setCachedResponse("webhook", webhookId, ack);
+      }
+      return ack;
+    })().finally(() => {
+      if (webhookId) this.inFlightWebhooks.delete(webhookId);
+    });
 
-    const ack = { received: true };
     if (webhookId) {
-      this.db.setCachedResponse("webhook", webhookId, ack);
+      this.inFlightWebhooks.set(webhookId, execPromise);
     }
-    return ack;
+    return await execPromise;
   }
 }

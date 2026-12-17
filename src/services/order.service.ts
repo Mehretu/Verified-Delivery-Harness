@@ -1,5 +1,7 @@
 import { execSync } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type { HarnessDB } from "../repositories/harness.db.js";
 import { appendLedgerEntry, appendReleaseRecord } from "../repositories/log.repository.js";
 import type {
@@ -426,8 +428,21 @@ export class OrderService {
 
         if (this.moldService) {
           const prevMold = this.moldService.loadExistingMold(order.product_id);
-          const tools = await worldClient.listTools().catch(() => []);
-          const view = await worldClient.view().catch(() => ({}));
+          const convPath = path.join(
+            this.config.workdir,
+            "conversations",
+            `${order.product_id}_${order.run_id}.json`
+          );
+          let cachedConv: ConversationLog | null = null;
+          if (fs.existsSync(convPath)) {
+            try {
+              cachedConv = JSON.parse(fs.readFileSync(convPath, "utf8")) as ConversationLog;
+            } catch {
+              cachedConv = null;
+            }
+          }
+          const tools = cachedConv?.tools ?? (await worldClient.listTools().catch(() => []));
+          const view = cachedConv?.view ?? (await worldClient.view().catch(() => ({})));
           const changeConv: ConversationLog = {
             product_id: order.product_id,
             run_id: order.run_id,
@@ -437,7 +452,7 @@ export class OrderService {
             virtual_now: order.virtual_now,
             view,
             tools,
-            qa: [],
+            qa: cachedConv?.qa ?? [],
           };
           const moldV2 = await this.moldService.generateAndSaveMold({
             order,
@@ -533,7 +548,19 @@ export class OrderService {
           ...(workerEndpoint ? { worker_endpoint: workerEndpoint } : {}),
         });
 
-        await worldClient.reportChangeLive(order.order_id, nextVersion, changeCommitSha);
+        try {
+          await worldClient.reportChangeLive(order.order_id, nextVersion, changeCommitSha);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.includes("run_ended") || msg.includes("phase_closed")) {
+            log.warn("Run closed just before reportChangeLive completed; local Green cutover succeeded", {
+              order_id: order.order_id,
+              version: nextVersion,
+            });
+          } else {
+            throw err;
+          }
+        }
 
         this.db.updateOrderStatus(
           order.run_id,
