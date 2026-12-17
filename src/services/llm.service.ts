@@ -77,6 +77,7 @@ export class LlmService {
     userPrompt: string;
     schema: z.ZodType<T, z.ZodTypeDef, unknown>;
     gatewayOverride?: ModelGatewayOverride | null;
+    modelOverride?: string;
     timeoutMs?: number;
     maxAttempts?: number;
   }): Promise<LlmJsonResult<T>> {
@@ -117,6 +118,7 @@ export class LlmService {
     systemPrompt: string;
     userPrompt: string;
     schema: z.ZodType<T, z.ZodTypeDef, unknown>;
+    modelOverride?: string;
     timeoutMs?: number;
     maxAttempts?: number;
   }): Promise<LlmJsonResult<T>> {
@@ -127,7 +129,13 @@ export class LlmService {
         ? Math.min(totalKeys, 2)
         : totalKeys;
     const modelCandidates = Array.from(
-      new Set([this.config.geminiModel, ...(this.config.geminiFallbackModels ?? [])].filter(Boolean))
+      new Set(
+        [
+          ...(params.modelOverride ? [params.modelOverride] : []),
+          this.config.geminiModel,
+          ...(this.config.geminiFallbackModels ?? []),
+        ].filter(Boolean)
+      )
     );
     let lastError: unknown;
 
@@ -254,6 +262,7 @@ export class LlmService {
       systemPrompt: string;
       userPrompt: string;
       schema: z.ZodType<T, z.ZodTypeDef, unknown>;
+      timeoutMs?: number;
     }
   ): Promise<LlmJsonResult<T>> {
     const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
@@ -272,7 +281,7 @@ export class LlmService {
           { role: "user", content: params.userPrompt },
         ],
       }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(params.timeoutMs ?? 45000),
     });
 
     if (!res.ok) {
@@ -320,6 +329,7 @@ export class LlmService {
       systemPrompt: string;
       userPrompt: string;
       schema: z.ZodType<T, z.ZodTypeDef, unknown>;
+      timeoutMs?: number;
     }
   ): Promise<LlmJsonResult<T>> {
     const endpoint = `${baseUrl.replace(/\/+$/, "")}/v1/messages`;
@@ -332,12 +342,12 @@ export class LlmService {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 1024,
+        max_tokens: 8192,
         temperature: 0,
         system: params.systemPrompt,
         messages: [{ role: "user", content: params.userPrompt }],
       }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(params.timeoutMs ?? 45000),
     });
 
     if (!res.ok) {

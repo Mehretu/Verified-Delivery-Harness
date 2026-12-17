@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import crypto from "node:crypto";
 import type { HarnessDB } from "../repositories/harness.db.js";
-import { appendLedgerEntry } from "../repositories/log.repository.js";
+import { appendLedgerEntry, appendReleaseRecord } from "../repositories/log.repository.js";
 import type {
   DescribeOutput,
   OrderRecord,
@@ -10,10 +10,17 @@ import type {
   SubmitOrderOutput,
   WorldConfig,
 } from "../types/contract.types.js";
+import type { ReleaseRecord } from "../types/factory.types.js";
 import type { HarnessConfig } from "../types/harness.types.js";
+import type { ConversationLog } from "../types/world.types.js";
 import { createLogger } from "../utils/logger.js";
+import type { BuilderService } from "./builder.service.js";
 import type { DiscoveryService } from "./discovery.service.js";
+import type { ExaminerService } from "./examiner.service.js";
 import type { JobQueueService } from "./job-queue.service.js";
+import type { MoldService } from "./mold.service.js";
+import type { RepoManagerService } from "./repo-manager.service.js";
+import type { WorkerManagerService } from "./worker-manager.service.js";
 import { isRealWorldUrl, WorldClient } from "./world-client.service.js";
 
 const log = createLogger("order-service");
@@ -46,7 +53,12 @@ export class OrderService {
     private readonly config: HarnessConfig,
     private readonly db: HarnessDB,
     private readonly jobQueue: JobQueueService,
-    private readonly discoveryService?: DiscoveryService
+    private readonly discoveryService?: DiscoveryService,
+    private readonly repoManager?: RepoManagerService,
+    private readonly moldService?: MoldService,
+    private readonly builderService?: BuilderService,
+    private readonly examinerService?: ExaminerService,
+    private readonly workerManager?: WorkerManagerService
   ) {}
 
   describe(): DescribeOutput {
@@ -154,11 +166,32 @@ export class OrderService {
     }
 
     const overRelay = Boolean(this.config.relayUrl && this.config.relayKey);
-    const commitSha = resolveCommitSha(this.config.workdir, `${order.run_id}:${order.order_id}`);
+    const fallbackCommitSha = resolveCommitSha(
+      this.config.workdir,
+      `${order.run_id}:${order.order_id}`
+    );
     const worldClient = new WorldClient(world.mcp_url, world.factory_token, "factory");
+    const isHalden =
+      order.client_name.toLowerCase().includes("halden") ||
+      order.product_id.toLowerCase().includes("halden");
 
     try {
+      const modelGateway = order.model_gateway_json
+        ? (JSON.parse(order.model_gateway_json) as Record<string, unknown>)
+        : null;
+
       if (order.kind === "new_product") {
+        const version = "1.0.0";
+        const issue = this.repoManager?.createIssue({
+          productId: order.product_id,
+          runId: order.run_id,
+          orderId: order.order_id,
+          kind: "new_product",
+          title: `Build ${order.client_name} v${version}`,
+          description: order.request_text,
+        });
+        const issueId = issue?.issue_id ?? "build-v1";
+
         this.db.updateOrderStatus(
           order.run_id,
           order.order_id,
@@ -166,8 +199,13 @@ export class OrderService {
           "discover",
           "Interviewing personas and inspecting world tools"
         );
+        let conversation: ConversationLog | null = null;
         if (this.discoveryService) {
-          await this.discoveryService.discover(order, worldClient, commitSha);
+          conversation = await this.discoveryService.discover(
+            order,
+            worldClient,
+            fallbackCommitSha
+          );
         }
 
         const buildStart = Date.now();
@@ -175,19 +213,130 @@ export class OrderService {
           order.run_id,
           order.order_id,
           "building",
-          "implement",
-          "Preparing app version 1.0.0"
+          "mold",
+          "Synthesizing Spec-as-Source Mold and planning v1.0.0"
         );
 
-        this.db.updateOrderStatus(
-          order.run_id,
-          order.order_id,
-          "testing",
-          "practice_gate",
-          "Verifying practice environment"
-        );
+        let releaseCommitSha = fallbackCommitSha;
+        let workerEndpoint: string | undefined;
 
-        const version = "1.0.0";
+        if (this.moldService && conversation) {
+          const mold = await this.moldService.generateAndSaveMold({
+            order,
+            version,
+            issueId,
+            conversation,
+          });
+
+          if (!isHalden && this.builderService && this.examinerService && this.workerManager) {
+            this.db.updateOrderStatus(
+              order.run_id,
+              order.order_id,
+              "building",
+              "implement",
+              "Generating deterministic worker module for v1.0.0"
+            );
+            const built = await this.builderService.planAndImplement({
+              order,
+              version,
+              issueId,
+              mold,
+              tools: conversation.tools,
+            });
+            releaseCommitSha = built.commitSha;
+
+            this.db.updateOrderStatus(
+              order.run_id,
+              order.order_id,
+              "testing",
+              "examine_and_gate",
+              "Running isolated Examiner holdouts and mutation checks against practice copy"
+            );
+            let gate = await this.examinerService.examineAndGate({
+              order,
+              version,
+              issueId,
+              mold,
+              tools: conversation.tools,
+              workerPath: built.workerPath,
+              worldClient,
+              commitSha: releaseCommitSha,
+            });
+            if (!gate.passed) {
+              const failures = gate.case_results.filter((c) => !c.passed);
+              releaseCommitSha = await this.builderService.repairWorker({
+                order,
+                version,
+                issueId,
+                mold,
+                workerPath: built.workerPath,
+                failures,
+              });
+              gate = await this.examinerService.examineAndGate({
+                order,
+                version,
+                issueId,
+                mold,
+                tools: conversation.tools,
+                workerPath: built.workerPath,
+                worldClient,
+                commitSha: releaseCommitSha,
+              });
+            }
+
+            if (!gate.passed) {
+              throw new Error(
+                `Examiner practice gate blocked release v${version}: ${gate.case_results
+                  .filter((c) => !c.passed)
+                  .map((c) => `${c.case_id}(${c.details})`)
+                  .join("; ")}`
+              );
+            }
+
+            this.db.updateOrderStatus(
+              order.run_id,
+              order.order_id,
+              "deploying",
+              "deploy",
+              "Starting Blue worker process and verifying /health"
+            );
+            const deployed = await this.workerManager.deployVersion({
+              productId: order.product_id,
+              version,
+              workerModulePath: built.workerPath,
+            });
+            workerEndpoint = deployed.endpoint;
+          }
+        }
+
+        if (this.repoManager) {
+          this.repoManager.closeIssue(order.product_id, issueId);
+          releaseCommitSha = this.repoManager.commitProductChanges({
+            productId: order.product_id,
+            runId: order.run_id,
+            issueId,
+            stage: "deploy",
+            message: `release: finalize ${order.client_name} v${version}`,
+          });
+        }
+
+        const remotePushed = this.repoManager?.pushToRemoteIfConfigured(order.product_id) ?? false;
+        const releaseRecord: ReleaseRecord = {
+          product_id: order.product_id,
+          version,
+          commit_sha: releaseCommitSha,
+          timestamp: new Date().toISOString(),
+          run_id: order.run_id,
+          order_id: order.order_id,
+          issue_id: issueId,
+          ...(this.config.gitRemote || this.config.repoUrl
+            ? { repo_url: this.config.gitRemote || this.config.repoUrl }
+            : {}),
+          remote_pushed: remotePushed,
+        };
+        this.repoManager?.recordReleaseManifest(order.product_id, releaseRecord);
+        appendReleaseRecord(this.config.workdir, releaseRecord);
+
         this.db.updateOrderStatus(
           order.run_id,
           order.order_id,
@@ -196,10 +345,6 @@ export class OrderService {
           "Activating route and calling mark_build_complete"
         );
 
-        const modelGateway = order.model_gateway_json
-          ? (JSON.parse(order.model_gateway_json) as Record<string, unknown>)
-          : null;
-
         this.db.setProductRoute(order.product_id, version, "live", {
           run_id: order.run_id,
           client_name: order.client_name,
@@ -207,6 +352,7 @@ export class OrderService {
           app_token: world.app_token,
           model_gateway: modelGateway,
           policy_mode: "v1",
+          ...(workerEndpoint ? { worker_endpoint: workerEndpoint } : {}),
         });
 
         await worldClient.markBuildComplete(
@@ -214,8 +360,10 @@ export class OrderService {
           {
             product_id: order.product_id,
             version,
-            ...(this.config.repoUrl ? { repo_url: this.config.repoUrl } : {}),
-            commit_sha: commitSha,
+            ...(this.config.gitRemote || this.config.repoUrl
+              ? { repo_url: this.config.gitRemote || this.config.repoUrl }
+              : {}),
+            commit_sha: releaseCommitSha,
             notes: `Built ${order.client_name} v${version}`,
           },
           overRelay
@@ -236,18 +384,30 @@ export class OrderService {
           product_id: order.product_id,
           order_id: order.order_id,
           stage: "deploy",
-          harness: "ts-deterministic-harness",
+          harness: "blue-green-worker-manager",
           model: "deterministic",
           prompt_tokens: 0,
           completion_tokens: 0,
           cost_usd: 0,
           duration_sec: Number(((Date.now() - buildStart) / 1000).toFixed(3)),
           outcome: `released_${version}`,
-          issue_id: "build-v1",
-          commit_sha: commitSha,
+          issue_id: issueId,
+          commit_sha: releaseCommitSha,
         });
       } else {
         // Blue-green change-over: v1 keeps serving while v2 is prepared & switched atomically
+        const changeStart = Date.now();
+        const nextVersion = "1.1.0";
+        const issue = this.repoManager?.createIssue({
+          productId: order.product_id,
+          runId: order.run_id,
+          orderId: order.order_id,
+          kind: "change",
+          title: `Change order ${order.order_id} (${nextVersion})`,
+          description: order.request_text,
+        });
+        const issueId = issue?.issue_id ?? "change-v2";
+
         const existingRoute = this.db.getProductRoute(order.product_id);
         const prevConfig = existingRoute?.config_json
           ? (JSON.parse(existingRoute.config_json) as Record<string, unknown>)
@@ -261,7 +421,106 @@ export class OrderService {
           "Preparing green version 1.1.0 beside active blue version"
         );
 
-        const nextVersion = "1.1.0";
+        let changeCommitSha = fallbackCommitSha;
+        let workerEndpoint = prevConfig.worker_endpoint as string | undefined;
+
+        if (this.moldService) {
+          const prevMold = this.moldService.loadExistingMold(order.product_id);
+          const tools = await worldClient.listTools().catch(() => []);
+          const view = await worldClient.view().catch(() => ({}));
+          const changeConv: ConversationLog = {
+            product_id: order.product_id,
+            run_id: order.run_id,
+            order_id: order.order_id,
+            client_name: order.client_name,
+            request_text: order.request_text,
+            virtual_now: order.virtual_now,
+            view,
+            tools,
+            qa: [],
+          };
+          const moldV2 = await this.moldService.generateAndSaveMold({
+            order,
+            version: nextVersion,
+            issueId,
+            conversation: changeConv,
+            previousMold: prevMold,
+          });
+
+          if (!isHalden && this.builderService && this.examinerService && this.workerManager) {
+            const prevWorkerPath = this.builderService.getWorkerFilePath(
+              order.product_id,
+              existingRoute?.active_version ?? "1.0.0"
+            );
+            const builtV2 = await this.builderService.planAndImplement({
+              order,
+              version: nextVersion,
+              issueId,
+              mold: moldV2,
+              tools,
+              previousWorkerPath: prevWorkerPath,
+            });
+            changeCommitSha = builtV2.commitSha;
+
+            const gateV2 = await this.examinerService.examineAndGate({
+              order,
+              version: nextVersion,
+              issueId,
+              mold: moldV2,
+              tools,
+              workerPath: builtV2.workerPath,
+              worldClient,
+              commitSha: changeCommitSha,
+            });
+            if (!gateV2.passed) {
+              const failures = gateV2.case_results.filter((c) => !c.passed);
+              changeCommitSha = await this.builderService.repairWorker({
+                order,
+                version: nextVersion,
+                issueId,
+                mold: moldV2,
+                workerPath: builtV2.workerPath,
+                failures,
+              });
+            }
+
+            const greenDeployed = await this.workerManager.deployVersion({
+              productId: order.product_id,
+              version: nextVersion,
+              workerModulePath: builtV2.workerPath,
+            });
+            workerEndpoint = greenDeployed.endpoint;
+          }
+        }
+
+        if (this.repoManager) {
+          this.repoManager.closeIssue(order.product_id, issueId);
+          changeCommitSha = this.repoManager.commitProductChanges({
+            productId: order.product_id,
+            runId: order.run_id,
+            issueId,
+            stage: "change_over",
+            message: `release: cut over ${order.client_name} to v${nextVersion}`,
+          });
+        }
+
+        const remotePushed = this.repoManager?.pushToRemoteIfConfigured(order.product_id) ?? false;
+        const releaseRecord: ReleaseRecord = {
+          product_id: order.product_id,
+          version: nextVersion,
+          commit_sha: changeCommitSha,
+          timestamp: new Date().toISOString(),
+          run_id: order.run_id,
+          order_id: order.order_id,
+          issue_id: issueId,
+          ...(this.config.gitRemote || this.config.repoUrl
+            ? { repo_url: this.config.gitRemote || this.config.repoUrl }
+            : {}),
+          remote_pushed: remotePushed,
+        };
+        this.repoManager?.recordReleaseManifest(order.product_id, releaseRecord);
+        appendReleaseRecord(this.config.workdir, releaseRecord);
+
         this.db.setProductRoute(order.product_id, nextVersion, "live", {
           ...prevConfig,
           run_id: order.run_id,
@@ -271,9 +530,10 @@ export class OrderService {
           policy_mode: "holiday_change",
           change_request_text: order.request_text,
           change_virtual_now: order.virtual_now,
+          ...(workerEndpoint ? { worker_endpoint: workerEndpoint } : {}),
         });
 
-        await worldClient.reportChangeLive(order.order_id, nextVersion, commitSha);
+        await worldClient.reportChangeLive(order.order_id, nextVersion, changeCommitSha);
 
         this.db.updateOrderStatus(
           order.run_id,
@@ -290,15 +550,15 @@ export class OrderService {
           product_id: order.product_id,
           order_id: order.order_id,
           stage: "change_over",
-          harness: "ts-deterministic-harness",
+          harness: "blue-green-worker-manager",
           model: "deterministic",
           prompt_tokens: 0,
           completion_tokens: 0,
           cost_usd: 0,
-          duration_sec: 0.01,
+          duration_sec: Number(((Date.now() - changeStart) / 1000).toFixed(3)),
           outcome: `released_${nextVersion}`,
-          issue_id: "change-v2",
-          commit_sha: commitSha,
+          issue_id: issueId,
+          commit_sha: changeCommitSha,
         });
       }
     } finally {
