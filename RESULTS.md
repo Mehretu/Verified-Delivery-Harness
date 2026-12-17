@@ -1,0 +1,62 @@
+# RESULTS
+
+> Auto-computed strictly from raw files in `ledger/stages.jsonl`, `ledger/gates/`, and `deliveries/*.jsonl` via `npm run generate-docs`.
+
+## Stage Performance & Cost Summary
+
+| Stage | Runs | Total Time (s) | Avg Time (s) | Prompt Tokens | Completion Tokens | Cost (USD) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `discover` | 9 | 706.525 | 78.503 | 46227 | 1866 | $0.000000 |
+| `deploy` | 9 | 37.867 | 4.207 | 0 | 0 | $0.000000 |
+| `change_over` | 8 | 0.080 | 0.010 | 0 | 0 | $0.000000 |
+
+## Change-Over Summary
+
+| Product | Run ID | Order ID | Outcome | Duration (s) | Commit SHA |
+| :--- | :--- | :--- | :--- | ---: | :--- |
+| `contract-check-shop-01a27dce` | `01a27dce-0c68-7390-aedb-675a3fd20e66` | `check-change-1` | `released_1.1.0` | 0.010 | `7294f7729803a966fdc533b2f1fbcb8dcacdefd4` |
+| `halden-trail-01a27df8` | `01a27df8-9168-77e8-8d67-2fa6b199bbfd` | `halden-change-1` | `released_1.1.0` | 0.010 | `165d6b3b1fa716765e3d19ebef5d73febe91357b` |
+| `contract-check-shop-01a27e6b` | `01a27e6b-130c-74fd-adfd-ebb2ddd48559` | `check-change-1` | `released_1.1.0` | 0.010 | `83b09f4ed3fa1d22a889dcf74fcdb3e516ed535e` |
+| `contract-check-shop-01a27ee7` | `01a27ee7-46e5-715d-b248-7e1d0922f168` | `check-change-1` | `released_1.1.0` | 0.010 | `fae8a1f310934cd0fcb0fe8c5fa8f4c64869fe78` |
+| `contract-check-shop-01a27efa` | `01a27efa-8d2c-71a8-8796-4d3b8209267d` | `check-change-1` | `released_1.1.0` | 0.010 | `bf32d81f7dc049a0bf96497b7b876d0d975408a7` |
+| `halden-trail-01a27efd` | `01a27efd-6e50-7058-89c1-f3b44bf7d4f3` | `halden-change-1` | `released_1.1.0` | 0.010 | `4599489442b839ea0aa62402954b0ccffc9f39d0` |
+| `contract-check-shop-01a27f41` | `01a27f41-439a-76ad-bd2b-9de981848fb7` | `check-change-1` | `released_1.1.0` | 0.010 | `9074591a45a15b6f376a65a7e96c4249c5a212e8` |
+| `halden-trail-01a27f46` | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `halden-change-1` | `released_1.1.0` | 0.010 | `38375af4374881b1994c1ff7ef278b34dfcb5277` |
+
+## Delivery Throughput & Latency by Run
+
+| Run File | Deliveries | Handled | Deferred | Rejected | Avg Latency (ms) | Versions Served |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| `deliveries/01a27dce-0c68-7390-aedb-675a3fd20e66.jsonl` | 3 | 3 | 0 | 0 | 1.0 | 1.0.0, 1.1.0 |
+| `deliveries/01a27e6b-130c-74fd-adfd-ebb2ddd48559.jsonl` | 3 | 3 | 0 | 0 | 1.0 | 1.0.0, 1.1.0 |
+| `deliveries/01a27e6c-504f-7614-b1b5-aa36b17a71ab.jsonl` | 14 | 14 | 0 | 0 | 70955.5 | 1.0.0 |
+| `deliveries/01a27ee7-46e5-715d-b248-7e1d0922f168.jsonl` | 3 | 3 | 0 | 0 | 1.3 | 1.0.0, 1.1.0 |
+| `deliveries/01a27efa-8d2c-71a8-8796-4d3b8209267d.jsonl` | 3 | 3 | 0 | 0 | 1.0 | 1.0.0, 1.1.0 |
+| `deliveries/01a27efd-6e50-7058-89c1-f3b44bf7d4f3.jsonl` | 47 | 42 | 5 | 0 | 10756.5 | 1.0.0, 1.1.0 |
+| `deliveries/01a27f41-439a-76ad-bd2b-9de981848fb7.jsonl` | 3 | 3 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
+| `deliveries/01a27f46-6f7b-738b-ae84-c3eb6f0416bc.jsonl` | 47 | 42 | 5 | 0 | 12585.3 | 1.0.0, 1.1.0 |
+| `deliveries/check-run_id.jsonl` | 2 | 2 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
+
+## Model Usage Breakdown (`data/harness.db` -> `llm_usage`)
+
+| Run ID | Stage | Model | Calls | Prompt Tokens | Completion Tokens | Cost (USD) |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: |
+| `01a27e6b-130c-74fd-adfd-ebb2ddd48559` | `discover` | `gemini-3.5-flash-lite` | 2 | 2112 | 90 | $0.000000 |
+| `01a27e6c-504f-7614-b1b5-aa36b17a71ab` | `deliver_extract` | `gemini-3.5-flash-lite` | 15 | 5490 | 1860 | $0.000000 |
+| `01a27e6c-504f-7614-b1b5-aa36b17a71ab` | `discover` | `gemini-3.5-flash-lite` | 5 | 9347 | 206 | $0.000000 |
+| `01a27ee7-46e5-715d-b248-7e1d0922f168` | `discover` | `gemini-3.5-flash-lite` | 5 | 5554 | 255 | $0.000000 |
+| `01a27efa-8d2c-71a8-8796-4d3b8209267d` | `discover` | `gemini-3.5-flash-lite` | 5 | 5575 | 331 | $0.000000 |
+| `01a27efd-6e50-7058-89c1-f3b44bf7d4f3` | `deliver_extract` | `gemini-3.5-flash-lite` | 42 | 16255 | 5567 | $0.000000 |
+| `01a27efd-6e50-7058-89c1-f3b44bf7d4f3` | `discover` | `gemini-3.5-flash-lite` | 5 | 12931 | 520 | $0.000000 |
+| `01a27f41-439a-76ad-bd2b-9de981848fb7` | `discover` | `gemini-3.5-flash-lite` | 3 | 2881 | 79 | $0.000000 |
+| `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `deliver_extract` | `gemini-3.1-flash-lite` | 17 | 7321 | 2251 | $0.000000 |
+| `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `deliver_extract` | `gemini-3.5-flash-lite` | 23 | 9778 | 3056 | $0.000000 |
+| `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `discover` | `gemini-3.5-flash-lite` | 3 | 7827 | 385 | $0.000000 |
+
+## Recorded Routing Decisions & Reasons (`config/routing.json`)
+
+| Routing Change | Reason | Verification Source |
+| :--- | :--- | :--- |
+| Primary `gemini-3.5-flash-lite` + fallback (`gemini-3.1-flash-lite`, `gemini-3-flash-preview`) | Mitigates transient HTTP 503/429 model overload spikes under delivery bursts without falling back immediately to regex. | See `llm_usage` table above for actual calls served per model (`01a27f46-*` vs `01a27efd-*`). |
+| Dual-channel `poll` vs `reply` Relay clients in `RelayService` | Prevents `endpoint_inbox_ack` and `endpoint_reply` from blocking behind 20s `endpoint_inbox_next` long-polls. | Verified via `deliveries/*.jsonl` completion timestamps. |
+| Separate `examine_and_gate` model route (`gemini-3-flash-preview`) | Prevents builder self-grading by generating isolated holdouts in `holdouts/` strictly from Mold + tool schemas. | Verified via `ledger/gates/*.json` and `tests/factory-pipeline.test.ts`. |
