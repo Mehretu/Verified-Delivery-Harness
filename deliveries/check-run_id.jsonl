@@ -1,0 +1,2 @@
+{"request_id":"check-request_id","product_id":"check-client-name-check-ru","kind":"check-kind","served_by_version":"1.0.0","status":"handled","received_at":"2026-12-15T15:42:06.484Z","completed_at":"2026-12-15T15:42:06.486Z","duration_ms":2}
+{"request_id":"check-request_id","product_id":"check-client-name-check-ru","kind":"check-kind","served_by_version":"1.1.0","status":"handled","received_at":"2026-12-16T10:32:41.003Z","completed_at":"2026-12-16T10:32:41.005Z","duration_ms":2}

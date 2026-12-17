@@ -1,0 +1,3 @@
+{"request_id":"CK-1","product_id":"contract-check-shop-01a27e6b","kind":"ticket.created","served_by_version":"1.0.0","status":"handled","received_at":"2026-12-16T10:35:00.213Z","completed_at":"2026-12-16T10:35:00.215Z","duration_ms":2}
+{"request_id":"CK-2","product_id":"contract-check-shop-01a27e6b","kind":"ticket.created","served_by_version":"1.1.0","status":"handled","received_at":"2026-12-16T10:35:09.586Z","completed_at":"2026-12-16T10:35:09.586Z","duration_ms":0}
+{"request_id":"schedule-1","product_id":"contract-check-shop-01a27e6b","kind":"schedule.daily_summary","served_by_version":"1.1.0","status":"handled","received_at":"2026-12-16T10:35:15.671Z","completed_at":"2026-12-16T10:35:15.672Z","duration_ms":1}
