@@ -8,7 +8,19 @@ const nullToEmpty = (v: unknown): string => {
 
 const nullableString = z.preprocess(nullToEmpty, z.string());
 const nullableStringArray = z.preprocess(
-  (v) => (Array.isArray(v) ? v.map(String) : []),
+  (v) =>
+    Array.isArray(v)
+      ? v
+          .map((item) => {
+            if (typeof item === "string") return item;
+            if (item && typeof item === "object") {
+              const obj = item as Record<string, unknown>;
+              return String(obj.tool_name ?? obj.tool ?? obj.name ?? "");
+            }
+            return String(item ?? "");
+          })
+          .filter(Boolean)
+      : [],
   z.array(z.string())
 );
 
