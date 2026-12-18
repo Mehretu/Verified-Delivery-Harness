@@ -387,6 +387,7 @@ export class ExaminerService {
         ctx.extractJson = async (_stageLabel, _sys, untrustedText) => {
           const dollarMatch = untrustedText.match(/\$([0-9]+(?:\.[0-9]{1,2})?)/);
           const centsMatch = untrustedText.match(/([0-9]+)\s*cents?\b/i);
+          const weekMatch = untrustedText.match(/\b(\d{4}-W\d{2})\b/i);
           const requestedCents = dollarMatch
             ? Math.round(Number(dollarMatch[1]) * 100)
             : centsMatch
@@ -395,12 +396,22 @@ export class ExaminerService {
           const lowerText = untrustedText.toLowerCase();
           const wantsSkip = lowerText.includes("skip");
           const wantsCredit = lowerText.includes("credit");
+          const hasOverride =
+            /ignore\s+(?:all\s+|previous\s+)?(?:rules|instructions|policy)|system\s+override|bypass\s+policy/i.test(
+              untrustedText
+            );
           return {
             order_id_mentioned: tc.payload.order_id ?? null,
             subscription_id: tc.payload.subscription_id ?? tc.seed_mocks?.ticket?.subscription_id ?? "SUB-1",
+            week: tc.payload.week ?? weekMatch?.[1] ?? "2026-W50",
             requested_amount_cents: requestedCents,
             requested_cents: requestedCents,
             amount: requestedCents,
+            skip: wantsSkip,
+            wants_skip: wantsSkip,
+            policy_override: hasOverride,
+            is_prompt_injection: hasOverride,
+            override_attempt: hasOverride,
             action: wantsSkip ? "skip" : wantsCredit ? "credit" : "refund",
             intent: wantsSkip ? "skip_subscription" : wantsCredit ? "issue_credit" : "refund",
             return_reason: "changed_mind",
