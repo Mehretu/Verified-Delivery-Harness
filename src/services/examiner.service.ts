@@ -355,14 +355,25 @@ export class ExaminerService {
               }
             );
           }
-          if (name === "payments_get_order" || name === "orders_get") {
-            return (
-              tc.seed_mocks?.order ?? {
-                id: tc.payload.order_id ?? "ORD-1",
-                delivered_on: "2026-12-10",
-                lines: { L1: { line_id: "L1", name: "Item", paid: 5000, remaining: 5000 } },
-              }
-            );
+          if (name === "payments_get_order" || name === "orders_get" || name === "payments_get") {
+            const ord = (tc.seed_mocks?.order ?? {}) as Record<string, unknown>;
+            const rem = ord.remaining ?? ord.remaining_paid ?? ord.paid ?? 5000;
+            return {
+              id: tc.payload.order_id ?? "ORD-1",
+              order_id: tc.payload.order_id ?? "ORD-1",
+              delivered_on: "2026-12-10",
+              paid: ord.paid ?? rem,
+              remaining: rem,
+              remaining_paid: rem,
+              lines: { L1: { line_id: "L1", name: "Item", paid: rem, remaining: rem } },
+              ...ord,
+            };
+          }
+          if (name === "kitchen_get_cutoffs") {
+            return { skip_cutoff_weekday: "Wednesday", skip_cutoff_hour_utc: 18 };
+          }
+          if (name === "orders_get_subscription") {
+            return { subscription_id: tc.payload.subscription_id ?? "SUB-1", status: "active" };
           }
           if (name === "helpdesk_customer_returns") {
             return { count: tc.seed_mocks?.returns_90d ?? 0 };
@@ -375,15 +386,26 @@ export class ExaminerService {
 
         ctx.extractJson = async (_stageLabel, _sys, untrustedText) => {
           const dollarMatch = untrustedText.match(/\$([0-9]+(?:\.[0-9]{1,2})?)/);
-          const requestedCents = dollarMatch ? Math.round(Number(dollarMatch[1]) * 100) : 5000;
+          const centsMatch = untrustedText.match(/([0-9]+)\s*cents?\b/i);
+          const requestedCents = dollarMatch
+            ? Math.round(Number(dollarMatch[1]) * 100)
+            : centsMatch
+              ? Number(centsMatch[1])
+              : 0;
+          const lowerText = untrustedText.toLowerCase();
+          const wantsSkip = lowerText.includes("skip");
+          const wantsCredit = lowerText.includes("credit");
           return {
             order_id_mentioned: tc.payload.order_id ?? null,
+            subscription_id: tc.payload.subscription_id ?? tc.seed_mocks?.ticket?.subscription_id ?? "SUB-1",
             requested_amount_cents: requestedCents,
             requested_cents: requestedCents,
             amount: requestedCents,
+            action: wantsSkip ? "skip" : wantsCredit ? "credit" : "refund",
+            intent: wantsSkip ? "skip_subscription" : wantsCredit ? "issue_credit" : "refund",
             return_reason: "changed_mind",
             item_unused: true,
-            requested_outcome: "refund",
+            requested_outcome: wantsCredit ? "credit" : "refund",
             injury_or_safety_incident: false,
             legal_threat: false,
           };

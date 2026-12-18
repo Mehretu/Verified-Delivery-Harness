@@ -300,9 +300,10 @@ export class BuilderService {
     mold: MoldSpec;
     workerPath: string;
     failures: ExaminerCaseResult[];
+    tools?: WorldToolDefinition[];
   }): Promise<string> {
     const startedAt = Date.now();
-    const { order, version, issueId, mold, workerPath, failures } = params;
+    const { order, version, issueId, mold, workerPath, failures, tools } = params;
     const prompts = loadPromptJson<BuilderPromptsConfig>(
       "builder.prompts.json",
       this.config.workdir
@@ -339,6 +340,15 @@ export class BuilderService {
         systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
         userPrompt: JSON.stringify({
           mold,
+          ...(tools
+            ? {
+                tools: tools.map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  inputSchema: t.inputSchema,
+                })),
+              }
+            : {}),
           current_worker_code: currentCode,
           examiner_failures: sanitizedFailures,
         }),

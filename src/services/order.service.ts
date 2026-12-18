@@ -279,6 +279,7 @@ export class OrderService {
                 mold,
                 workerPath: built.workerPath,
                 failures,
+                tools: conversation.tools,
               });
               gate = await this.examinerService.examineAndGate({
                 order,
@@ -501,6 +502,7 @@ export class OrderService {
                 mold: moldV2,
                 workerPath: builtV2.workerPath,
                 failures,
+                tools,
               });
               gateV2 = await this.examinerService.examineAndGate({
                 order,
