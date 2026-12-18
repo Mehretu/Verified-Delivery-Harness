@@ -425,4 +425,102 @@ describe("Final Factory Pipeline (Mold, Bot Repo, Builder, Isolated Examiner, Bl
     });
     expect(parsedPlan.architecture_summary).toContain("Deterministic");
   });
+
+  it("provisions remote GitHub repo and issues under bot token without writing token into .git/config", async () => {
+    const { config, dir, remoteDir } = setupTestEnv();
+    const ghConfig: HarnessConfig = {
+      ...config,
+      gitRemote: "",
+      githubToken: "ghp_bot_test_secret_12345",
+      githubApiBase: "https://api.github.test",
+    };
+
+    const apiCalls: Array<{ method: string; url: string }> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = init?.method ?? "GET";
+      apiCalls.push({ method, url });
+
+      if (url === "https://api.github.test/user" && method === "GET") {
+        return new Response(JSON.stringify({ login: "verified-delivery-bot" }), { status: 200 });
+      }
+      if (url.endsWith("/repos/verified-delivery-bot/demo-client-01") && method === "GET") {
+        return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+      }
+      if (url === "https://api.github.test/user/repos" && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            name: "demo-client-01",
+            owner: { login: "verified-delivery-bot" },
+            html_url: "https://github.com/verified-delivery-bot/demo-client-01",
+            clone_url: remoteDir,
+          }),
+          { status: 201 }
+        );
+      }
+      if (url.endsWith("/repos/verified-delivery-bot/demo-client-01/issues") && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            number: 1,
+            html_url: "https://github.com/verified-delivery-bot/demo-client-01/issues/1",
+          }),
+          { status: 201 }
+        );
+      }
+      if (url.endsWith("/repos/verified-delivery-bot/demo-client-01/issues/1") && method === "PATCH") {
+        return new Response(JSON.stringify({ number: 1, state: "closed" }), { status: 200 });
+      }
+      return new Response("Unexpected", { status: 500 });
+    });
+
+    const repoManager = new RepoManagerService(ghConfig);
+    const repoUrl = await repoManager.ensureGithubRepoAsync("demo-client-01", "Demo repo");
+    expect(repoUrl).toBe("https://github.com/verified-delivery-bot/demo-client-01");
+    expect(repoManager.getProductRepoUrl("demo-client-01")).toBe(
+      "https://github.com/verified-delivery-bot/demo-client-01"
+    );
+
+    const issue = await repoManager.createIssueAsync({
+      productId: "demo-client-01",
+      runId: "run-gh-1",
+      orderId: "ord-gh-1",
+      kind: "new_product",
+      title: "Build Demo v1.0.0",
+      description: "Initial build",
+    });
+    expect(issue.github_issue_number).toBe(1);
+
+    await repoManager.closeIssueAsync("demo-client-01", issue.issue_id);
+    const sha = repoManager.commitProductChanges({
+      productId: "demo-client-01",
+      runId: "run-gh-1",
+      issueId: issue.issue_id,
+      stage: "deploy",
+      message: "release: finalize v1.0.0",
+    });
+    const pushed = repoManager.pushToRemoteIfConfigured("demo-client-01");
+    expect(pushed).toBe(true);
+
+    repoManager.recordReleaseManifest("demo-client-01", {
+      product_id: "demo-client-01",
+      version: "1.0.0",
+      commit_sha: sha,
+      timestamp: new Date().toISOString(),
+      run_id: "run-gh-1",
+      order_id: "ord-gh-1",
+      issue_id: issue.issue_id,
+      repo_url: repoUrl ?? undefined,
+      remote_pushed: pushed,
+    });
+
+    const repoDir = repoManager.getProductRepoDir("demo-client-01");
+    const gitConfig = fs.readFileSync(path.join(repoDir, ".git", "config"), "utf8");
+    expect(gitConfig).not.toContain("ghp_bot_test_secret_12345");
+    expect(fs.readFileSync(path.join(repoDir, "ISSUES.md"), "utf8")).toContain("#1");
+    expect(
+      execFileSync("git", ["status", "--porcelain"], { cwd: repoDir }).toString("utf8").trim()
+    ).toBe("");
+    expect(fs.existsSync(path.join(dir, "products", "demo-client-01", "release.json"))).toBe(true);
+    expect(apiCalls.some((c) => c.method === "PATCH" && c.url.endsWith("/issues/1"))).toBe(true);
+  });
 });

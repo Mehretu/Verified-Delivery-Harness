@@ -50,6 +50,8 @@ export interface HarnessIssueRecord {
   status: "open" | "closed";
   created_at: string;
   closed_at?: string;
+  github_issue_number?: number;
+  github_issue_url?: string;
 }
 
 export interface ReleaseRecord {

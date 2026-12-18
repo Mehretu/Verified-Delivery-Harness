@@ -184,7 +184,13 @@ export class OrderService {
 
       if (order.kind === "new_product") {
         const version = "1.0.0";
-        const issue = this.repoManager?.createIssue({
+        if (this.repoManager) {
+          await this.repoManager.ensureGithubRepoAsync(
+            order.product_id,
+            `Verified Delivery product for ${order.client_name} (run ${order.run_id})`
+          );
+        }
+        const issue = await this.repoManager?.createIssueAsync({
           productId: order.product_id,
           runId: order.run_id,
           orderId: order.order_id,
@@ -312,7 +318,7 @@ export class OrderService {
         }
 
         if (this.repoManager) {
-          this.repoManager.closeIssue(order.product_id, issueId);
+          await this.repoManager.closeIssueAsync(order.product_id, issueId);
           releaseCommitSha = this.repoManager.commitProductChanges({
             productId: order.product_id,
             runId: order.run_id,
@@ -323,6 +329,9 @@ export class OrderService {
         }
 
         const remotePushed = this.repoManager?.pushToRemoteIfConfigured(order.product_id) ?? false;
+        const productRepoUrl =
+          this.repoManager?.getProductRepoUrl(order.product_id) ??
+          (this.config.gitRemote || this.config.repoUrl || null);
         const releaseRecord: ReleaseRecord = {
           product_id: order.product_id,
           version,
@@ -331,9 +340,7 @@ export class OrderService {
           run_id: order.run_id,
           order_id: order.order_id,
           issue_id: issueId,
-          ...(this.config.gitRemote || this.config.repoUrl
-            ? { repo_url: this.config.gitRemote || this.config.repoUrl }
-            : {}),
+          ...(productRepoUrl ? { repo_url: productRepoUrl } : {}),
           remote_pushed: remotePushed,
         };
         this.repoManager?.recordReleaseManifest(order.product_id, releaseRecord);
@@ -362,9 +369,7 @@ export class OrderService {
           {
             product_id: order.product_id,
             version,
-            ...(this.config.gitRemote || this.config.repoUrl
-              ? { repo_url: this.config.gitRemote || this.config.repoUrl }
-              : {}),
+            ...(productRepoUrl ? { repo_url: productRepoUrl } : {}),
             commit_sha: releaseCommitSha,
             notes: `Built ${order.client_name} v${version}`,
           },
@@ -400,7 +405,7 @@ export class OrderService {
         // Blue-green change-over: v1 keeps serving while v2 is prepared & switched atomically
         const changeStart = Date.now();
         const nextVersion = "1.1.0";
-        const issue = this.repoManager?.createIssue({
+        const issue = await this.repoManager?.createIssueAsync({
           productId: order.product_id,
           runId: order.run_id,
           orderId: order.order_id,
@@ -509,7 +514,7 @@ export class OrderService {
         }
 
         if (this.repoManager) {
-          this.repoManager.closeIssue(order.product_id, issueId);
+          await this.repoManager.closeIssueAsync(order.product_id, issueId);
           changeCommitSha = this.repoManager.commitProductChanges({
             productId: order.product_id,
             runId: order.run_id,
@@ -520,6 +525,9 @@ export class OrderService {
         }
 
         const remotePushed = this.repoManager?.pushToRemoteIfConfigured(order.product_id) ?? false;
+        const changeRepoUrl =
+          this.repoManager?.getProductRepoUrl(order.product_id) ??
+          (this.config.gitRemote || this.config.repoUrl || null);
         const releaseRecord: ReleaseRecord = {
           product_id: order.product_id,
           version: nextVersion,
@@ -528,9 +536,7 @@ export class OrderService {
           run_id: order.run_id,
           order_id: order.order_id,
           issue_id: issueId,
-          ...(this.config.gitRemote || this.config.repoUrl
-            ? { repo_url: this.config.gitRemote || this.config.repoUrl }
-            : {}),
+          ...(changeRepoUrl ? { repo_url: changeRepoUrl } : {}),
           remote_pushed: remotePushed,
         };
         this.repoManager?.recordReleaseManifest(order.product_id, releaseRecord);

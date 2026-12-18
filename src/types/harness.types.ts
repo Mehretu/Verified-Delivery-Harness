@@ -24,6 +24,10 @@ export interface HarnessConfig {
   gitRemote: string;
   botName: string;
   botEmail: string;
+  githubToken?: string;
+  githubOwner?: string;
+  githubApiBase?: string;
+  githubRepoPrivate?: boolean;
   sandboxOpenAIBaseUrl: string;
   sandboxAnthropicBaseUrl: string;
   sandboxModelApiKey: string;
