@@ -6,9 +6,14 @@
 
 | Stage | Runs | Total Time (s) | Avg Time (s) | Prompt Tokens | Completion Tokens | Cost (USD) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `discover` | 9 | 706.525 | 78.503 | 46227 | 1866 | $0.000000 |
-| `deploy` | 9 | 37.867 | 4.207 | 0 | 0 | $0.000000 |
-| `change_over` | 8 | 0.080 | 0.010 | 0 | 0 | $0.000000 |
+| `discover` | 10 | 715.382 | 71.538 | 49110 | 1942 | $0.000000 |
+| `deploy` | 10 | 52.524 | 5.252 | 0 | 0 | $0.000000 |
+| `change_over` | 9 | 21.003 | 2.334 | 0 | 0 | $0.000000 |
+| `mold` | 2 | 4.039 | 2.019 | 6933 | 1046 | $0.000000 |
+| `plan` | 2 | 1.737 | 0.868 | 3119 | 383 | $0.000000 |
+| `implement` | 2 | 5.769 | 2.885 | 8256 | 1240 | $0.000000 |
+| `examine_and_gate` | 2 | 6.752 | 3.376 | 5858 | 1244 | $0.000000 |
+| `implement_repair` | 1 | 2.933 | 2.933 | 1966 | 663 | $0.000000 |
 
 ## Change-Over Summary
 
@@ -22,6 +27,7 @@
 | `halden-trail-01a27efd` | `01a27efd-6e50-7058-89c1-f3b44bf7d4f3` | `halden-change-1` | `released_1.1.0` | 0.010 | `4599489442b839ea0aa62402954b0ccffc9f39d0` |
 | `contract-check-shop-01a27f41` | `01a27f41-439a-76ad-bd2b-9de981848fb7` | `check-change-1` | `released_1.1.0` | 0.010 | `9074591a45a15b6f376a65a7e96c4249c5a212e8` |
 | `halden-trail-01a27f46` | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `halden-change-1` | `released_1.1.0` | 0.010 | `38375af4374881b1994c1ff7ef278b34dfcb5277` |
+| `contract-check-shop-01a28852` | `01a28852-d37f-7430-9150-c72790a450e3` | `check-change-1` | `released_1.1.0` | 20.923 | `15defb3f4c6002ee40c22de4ea2c8219b8483964` |
 
 ## Delivery Throughput & Latency by Run
 
@@ -35,7 +41,15 @@
 | `deliveries/01a27efd-6e50-7058-89c1-f3b44bf7d4f3.jsonl` | 47 | 42 | 5 | 0 | 10756.5 | 1.0.0, 1.1.0 |
 | `deliveries/01a27f41-439a-76ad-bd2b-9de981848fb7.jsonl` | 3 | 3 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
 | `deliveries/01a27f46-6f7b-738b-ae84-c3eb6f0416bc.jsonl` | 47 | 42 | 5 | 0 | 12585.3 | 1.0.0, 1.1.0 |
+| `deliveries/01a28852-d37f-7430-9150-c72790a450e3.jsonl` | 3 | 3 | 0 | 0 | 2651.0 | 1.0.0 |
 | `deliveries/check-run_id.jsonl` | 2 | 2 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
+
+## Examiner Gate & Mutation Proof Records
+
+| Gate File | Product | Version | Passed | Practice Reset | Mutants Caught |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `ledger/gates/contract-check-shop-01a28852_1.0.0.json` | `contract-check-shop-01a28852` | `1.0.0` | PASS | ok | 2/2 |
+| `ledger/gates/contract-check-shop-01a28852_1.1.0.json` | `contract-check-shop-01a28852` | `1.1.0` | FAIL | ok | 2/2 |
 
 ## Model Usage Breakdown (`data/harness.db` -> `llm_usage`)
 
@@ -52,6 +66,13 @@
 | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `deliver_extract` | `gemini-3.1-flash-lite` | 17 | 7321 | 2251 | $0.000000 |
 | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `deliver_extract` | `gemini-3.5-flash-lite` | 23 | 9778 | 3056 | $0.000000 |
 | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `discover` | `gemini-3.5-flash-lite` | 3 | 7827 | 385 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `discover` | `gemini-3.5-flash-lite` | 3 | 2883 | 76 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `examine_and_gate` | `gemini-3.5-flash-lite` | 2 | 5858 | 1244 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `implement` | `gemini-3.1-flash-lite` | 2 | 8256 | 1240 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `implement_repair` | `gemini-3.1-flash-lite` | 1 | 1966 | 663 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `mold` | `gemini-3.1-flash-lite` | 2 | 6933 | 1046 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `plan` | `gemini-3.1-flash-lite` | 1 | 3119 | 383 | $0.000000 |
+| `01a28852-d37f-7430-9150-c72790a450e3` | `refund_extraction` | `gemini-3.5-flash-lite` | 2 | 74 | 33 | $0.000000 |
 
 ## Recorded Routing Decisions & Reasons (`config/routing.json`)
 

@@ -9,7 +9,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "generate-docs": "tsx src/scripts/generate-reports.ts"
+    "generate-docs": "tsx src/scripts/generate-reports.ts",
+    "sim:local": "tsx src/scripts/local-sim.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",

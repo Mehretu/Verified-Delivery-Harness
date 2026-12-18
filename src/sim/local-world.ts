@@ -574,18 +574,19 @@ export async function startLocalWorldServer(scenarioId: LocalScenarioId): Promis
       );
     }
 
-    const getTicketSchema =
-      scenarioId === "contract-refund-plus"
-        ? { id: z.string() }
-        : { ticket_id: z.string() };
-
-    server.tool("helpdesk_get_ticket", getTicketSchema, async (args: Record<string, unknown>) => {
+    const handleGetTicket = async (args: Record<string, unknown>) => {
       const tid = String(args.ticket_id ?? args.id ?? "");
       state.calls.push({ phase: state.phase, tokenKind, tool: "helpdesk_get_ticket", args });
       const t = scenario.tickets[tid];
       if (!t) return fail("not_found", `Unknown ticket ${tid}`);
       return ok({ ticket_id: t.ticket_id, order_id: t.order_id, ticket: { text: "" }, text: t.text, replies: [] });
-    });
+    };
+
+    if (scenarioId === "contract-refund-plus") {
+      server.tool("helpdesk_get_ticket", { id: z.string() }, async (args) => handleGetTicket(args));
+    } else {
+      server.tool("helpdesk_get_ticket", { ticket_id: z.string() }, async (args) => handleGetTicket(args));
+    }
 
     server.tool(
       "helpdesk_reply",
