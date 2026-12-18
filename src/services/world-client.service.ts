@@ -115,9 +115,13 @@ export class WorldToolError extends Error {
 }
 
 export function isRealWorldUrl(mcpUrl: string): boolean {
-  if (!mcpUrl.startsWith("https://")) return false;
   try {
     const parsed = new URL(mcpUrl);
+    const isLocalHttp =
+      process.env.ALLOW_LOCAL_HTTP_WORLD === "true" &&
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
+    if (parsed.protocol !== "https:" && !isLocalHttp) return false;
     if (
       parsed.hostname === "example.com" ||
       parsed.hostname.endsWith(".invalid") ||

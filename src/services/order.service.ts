@@ -482,7 +482,7 @@ export class OrderService {
             });
             changeCommitSha = builtV2.commitSha;
 
-            const gateV2 = await this.examinerService.examineAndGate({
+            let gateV2 = await this.examinerService.examineAndGate({
               order,
               version: nextVersion,
               issueId,
@@ -502,6 +502,24 @@ export class OrderService {
                 workerPath: builtV2.workerPath,
                 failures,
               });
+              gateV2 = await this.examinerService.examineAndGate({
+                order,
+                version: nextVersion,
+                issueId,
+                mold: moldV2,
+                tools,
+                workerPath: builtV2.workerPath,
+                worldClient,
+                commitSha: changeCommitSha,
+              });
+            }
+            if (!gateV2.passed) {
+              throw new Error(
+                `Examiner practice gate blocked change release v${nextVersion}: ${gateV2.case_results
+                  .filter((c) => !c.passed)
+                  .map((c) => `${c.case_id}(${c.details})`)
+                  .join("; ")}`
+              );
             }
 
             const greenDeployed = await this.workerManager.deployVersion({

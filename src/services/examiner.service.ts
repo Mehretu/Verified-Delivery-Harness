@@ -373,14 +373,21 @@ export class ExaminerService {
           return { ok: true };
         };
 
-        ctx.extractJson = async () => ({
-          order_id_mentioned: tc.payload.order_id ?? null,
-          return_reason: "changed_mind",
-          item_unused: true,
-          requested_outcome: "refund",
-          injury_or_safety_incident: false,
-          legal_threat: false,
-        });
+        ctx.extractJson = async (_stageLabel, _sys, untrustedText) => {
+          const dollarMatch = untrustedText.match(/\$([0-9]+(?:\.[0-9]{1,2})?)/);
+          const requestedCents = dollarMatch ? Math.round(Number(dollarMatch[1]) * 100) : 5000;
+          return {
+            order_id_mentioned: tc.payload.order_id ?? null,
+            requested_amount_cents: requestedCents,
+            requested_cents: requestedCents,
+            amount: requestedCents,
+            return_reason: "changed_mind",
+            item_unused: true,
+            requested_outcome: "refund",
+            injury_or_safety_incident: false,
+            legal_threat: false,
+          };
+        };
 
         try {
           const out = await mod.handleDeliver(
