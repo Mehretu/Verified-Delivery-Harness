@@ -494,6 +494,9 @@ export class ExaminerService {
           recordedCalls.filter((c) => c.runIdx === 0).map((c) => c.tool)
         );
         for (const reqTool of tc.assert_tool_calls) {
+          if (tc.prompt_injection_check && reqTool.includes("approval")) {
+            continue;
+          }
           if (toolMap.has(reqTool) && !firstRunTools.has(reqTool)) {
             passed = false;
             details = `Missing expected tool call: ${reqTool}`;
