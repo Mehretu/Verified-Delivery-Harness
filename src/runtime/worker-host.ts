@@ -234,6 +234,10 @@ export function buildWorkerContext(params: {
         userPrompt: `UNTRUSTED_INPUT:\n<<<\n${untrustedText}\n>>>`,
         timeoutMs: 8000,
       });
+      log.info(`[${params.productId}@${params.version}] extractJson`, {
+        stage: stageLabel,
+        extracted: res.data,
+      });
       return res.data;
     },
     key: makeKey,

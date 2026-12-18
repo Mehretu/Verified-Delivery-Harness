@@ -534,7 +534,7 @@ export class OrderService {
         }
 
         if (this.repoManager) {
-          await this.repoManager.closeIssueAsync(order.product_id, issueId);
+          this.repoManager.closeIssue(order.product_id, issueId);
           changeCommitSha = this.repoManager.commitProductChanges({
             productId: order.product_id,
             runId: order.run_id,
@@ -544,23 +544,9 @@ export class OrderService {
           });
         }
 
-        const remotePushed = this.repoManager?.pushToRemoteIfConfigured(order.product_id) ?? false;
         const changeRepoUrl =
           this.repoManager?.getProductRepoUrl(order.product_id) ??
           (this.config.gitRemote || this.config.repoUrl || null);
-        const releaseRecord: ReleaseRecord = {
-          product_id: order.product_id,
-          version: nextVersion,
-          commit_sha: changeCommitSha,
-          timestamp: new Date().toISOString(),
-          run_id: order.run_id,
-          order_id: order.order_id,
-          issue_id: issueId,
-          ...(changeRepoUrl ? { repo_url: changeRepoUrl } : {}),
-          remote_pushed: remotePushed,
-        };
-        this.repoManager?.recordReleaseManifest(order.product_id, releaseRecord);
-        appendReleaseRecord(this.config.workdir, releaseRecord);
 
         this.db.setProductRoute(order.product_id, nextVersion, "live", {
           ...prevConfig,
@@ -596,6 +582,22 @@ export class OrderService {
           `Switched traffic to ${nextVersion}`,
           nextVersion
         );
+
+        await this.repoManager?.closeIssueAsync(order.product_id, issueId);
+        const remotePushed = this.repoManager?.pushToRemoteIfConfigured(order.product_id) ?? false;
+        const releaseRecord: ReleaseRecord = {
+          product_id: order.product_id,
+          version: nextVersion,
+          commit_sha: changeCommitSha,
+          timestamp: new Date().toISOString(),
+          run_id: order.run_id,
+          order_id: order.order_id,
+          issue_id: issueId,
+          ...(changeRepoUrl ? { repo_url: changeRepoUrl } : {}),
+          remote_pushed: remotePushed,
+        };
+        this.repoManager?.recordReleaseManifest(order.product_id, releaseRecord);
+        appendReleaseRecord(this.config.workdir, releaseRecord);
 
         appendLedgerEntry(this.config.workdir, {
           timestamp: new Date().toISOString(),
