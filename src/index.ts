@@ -46,8 +46,6 @@ async function main() {
   const deliveryService = new DeliveryService(config, db);
   const haldenTrailService = new HaldenTrailService(db, llmService);
 
-  const activeWorkerProducts = new Set<string>();
-
   deliveryService.registerDeliveryHandler(async (input, version) => {
     const route = db.getProductRoute(input.product_id);
     let parsedCfg: {
@@ -73,7 +71,6 @@ async function main() {
     }
 
     if (workerManager.getActiveEndpoint(input.product_id) && parsedCfg.mcp_url && parsedCfg.app_token) {
-      activeWorkerProducts.add(input.product_id);
       return await workerManager.forwardDeliver({
         productId: input.product_id,
         input,
@@ -94,7 +91,7 @@ async function main() {
 
   deliveryService.registerWebhookHandler(async (event) => {
     await haldenTrailService.handleWebhook(event);
-    for (const productId of activeWorkerProducts) {
+    for (const productId of workerManager.getActiveProductIds()) {
       const route = db.getProductRoute(productId);
       if (!route?.config_json) continue;
       try {

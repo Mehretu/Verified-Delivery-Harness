@@ -372,7 +372,8 @@ export class ExaminerService {
             };
           }
           if (name === "kitchen_get_cutoffs") {
-            return { skip_cutoff_weekday: "Wednesday", skip_cutoff_hour_utc: 18 };
+            const extra = (tc.seed_mocks as Record<string, unknown> | undefined)?.cutoffs;
+            return extra && typeof extra === "object" ? extra : { ok: true };
           }
           if (name === "orders_get_subscription") {
             return { subscription_id: tc.payload.subscription_id ?? "SUB-1", status: "active" };

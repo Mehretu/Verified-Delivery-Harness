@@ -70,6 +70,10 @@ export class WorkerManagerService {
     return { version: active.version, endpoint: active.endpoint };
   }
 
+  getActiveProductIds(): string[] {
+    return Array.from(this.activeWorkers.keys());
+  }
+
   async deployVersion(params: {
     productId: string;
     version: string;
