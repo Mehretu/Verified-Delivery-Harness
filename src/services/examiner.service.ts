@@ -357,14 +357,16 @@ export class ExaminerService {
           }
           if (name === "payments_get_order" || name === "orders_get" || name === "payments_get") {
             const ord = (tc.seed_mocks?.order ?? {}) as Record<string, unknown>;
-            const rem = ord.remaining ?? ord.remaining_paid ?? ord.paid ?? 5000;
+            const rem =
+              ord.remaining ?? ord.remaining_paid ?? ord.remaining_paid_balance ?? ord.paid ?? 5000;
             return {
-              id: tc.payload.order_id ?? "ORD-1",
-              order_id: tc.payload.order_id ?? "ORD-1",
+              id: tc.payload.order_id ?? ord.id ?? "ORD-1",
+              order_id: tc.payload.order_id ?? ord.id ?? "ORD-1",
               delivered_on: "2026-12-10",
               paid: ord.paid ?? rem,
               remaining: rem,
               remaining_paid: rem,
+              remaining_paid_balance: rem,
               lines: { L1: { line_id: "L1", name: "Item", paid: rem, remaining: rem } },
               ...ord,
             };
