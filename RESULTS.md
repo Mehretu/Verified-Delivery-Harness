@@ -6,14 +6,14 @@
 
 | Stage | Runs | Total Time (s) | Avg Time (s) | Prompt Tokens | Completion Tokens | Cost (USD) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `discover` | 10 | 715.382 | 71.538 | 49110 | 1942 | $0.000000 |
+| `discover` | 11 | 731.519 | 66.502 | 50992 | 1986 | $0.000000 |
 | `deploy` | 10 | 52.524 | 5.252 | 0 | 0 | $0.000000 |
 | `change_over` | 9 | 21.003 | 2.334 | 0 | 0 | $0.000000 |
-| `mold` | 2 | 4.039 | 2.019 | 6933 | 1046 | $0.000000 |
-| `plan` | 2 | 1.737 | 0.868 | 3119 | 383 | $0.000000 |
-| `implement` | 2 | 5.769 | 2.885 | 8256 | 1240 | $0.000000 |
-| `examine_and_gate` | 2 | 6.752 | 3.376 | 5858 | 1244 | $0.000000 |
-| `implement_repair` | 1 | 2.933 | 2.933 | 1966 | 663 | $0.000000 |
+| `mold` | 3 | 6.648 | 2.216 | 10169 | 1630 | $0.000000 |
+| `plan` | 3 | 5.824 | 1.941 | 6343 | 777 | $0.000000 |
+| `implement` | 3 | 8.416 | 2.805 | 12795 | 2036 | $0.000000 |
+| `examine_and_gate` | 4 | 26.360 | 6.590 | 12176 | 4114 | $0.000000 |
+| `implement_repair` | 2 | 6.527 | 3.263 | 7120 | 1665 | $0.000000 |
 
 ## Change-Over Summary
 
@@ -50,6 +50,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ledger/gates/contract-check-shop-01a28852_1.0.0.json` | `contract-check-shop-01a28852` | `1.0.0` | PASS | ok | 2/2 |
 | `ledger/gates/contract-check-shop-01a28852_1.1.0.json` | `contract-check-shop-01a28852` | `1.1.0` | FAIL | ok | 2/2 |
+| `ledger/gates/contract-check-shop-01a2887b_1.0.0.json` | `contract-check-shop-01a2887b` | `1.0.0` | FAIL | ok | 2/2 |
 
 ## Model Usage Breakdown (`data/harness.db` -> `llm_usage`)
 
@@ -73,6 +74,12 @@
 | `01a28852-d37f-7430-9150-c72790a450e3` | `mold` | `gemini-3.1-flash-lite` | 2 | 6933 | 1046 | $0.000000 |
 | `01a28852-d37f-7430-9150-c72790a450e3` | `plan` | `gemini-3.1-flash-lite` | 1 | 3119 | 383 | $0.000000 |
 | `01a28852-d37f-7430-9150-c72790a450e3` | `refund_extraction` | `gemini-3.5-flash-lite` | 2 | 74 | 33 | $0.000000 |
+| `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `discover` | `gemini-3.5-flash-lite` | 2 | 1882 | 44 | $0.000000 |
+| `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `examine_and_gate` | `gemini-3.5-flash-lite` | 2 | 6318 | 2870 | $0.000000 |
+| `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `implement` | `gemini-3.1-flash-lite` | 1 | 4539 | 796 | $0.000000 |
+| `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `implement_repair` | `gemini-3.1-flash-lite` | 1 | 5154 | 1002 | $0.000000 |
+| `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `mold` | `gemini-3.1-flash-lite` | 1 | 3236 | 584 | $0.000000 |
+| `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `plan` | `gemini-3.1-flash-lite` | 1 | 3224 | 394 | $0.000000 |
 
 ## Recorded Routing Decisions & Reasons (`config/routing.json`)
 
