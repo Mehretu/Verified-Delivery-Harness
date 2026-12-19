@@ -62,6 +62,12 @@ export function loadConfig(): HarnessConfig {
     sandboxOpenAIBaseUrl: (process.env.SIMHOURS_MODEL_OPENAI_BASE_URL || "").trim(),
     sandboxAnthropicBaseUrl: (process.env.SIMHOURS_MODEL_ANTHROPIC_BASE_URL || "").trim(),
     sandboxModelApiKey: (process.env.SIMHOURS_MODEL_API_KEY || "").trim(),
+    openrouterApiKey: (process.env.OPENROUTER_API_KEY || "").trim(),
+    openrouterModel: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash-lite",
+    openrouterFallbackModels: parseCsvEnv(process.env.OPENROUTER_FALLBACK_MODELS, [
+      "openai/gpt-4o-mini",
+    ]),
+    preferFreeGemini: process.env.LLM_PREFER_FREE_GEMINI === "true",
     budgetUsd,
   };
 }

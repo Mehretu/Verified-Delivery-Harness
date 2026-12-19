@@ -140,6 +140,37 @@ export class LlmService {
       );
     }
 
+    const openrouterKey = (this.config.openrouterApiKey || "").trim();
+    const openrouterPrimary = this.config.openrouterModel || "google/gemini-2.5-flash-lite";
+    const openrouterFallbacks = this.config.openrouterFallbackModels ?? ["openai/gpt-4o-mini"];
+
+    if (openrouterKey && this.config.preferFreeGemini && this.config.geminiApiKeys.length > 0) {
+      try {
+        return await this.callGeminiWithRotation(params);
+      } catch (err) {
+        log.warn("Free Gemini exhausted/failed; falling back to OpenRouter", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return await this.callOpenAICompatible(
+          "https://openrouter.ai/api/v1",
+          openrouterKey,
+          openrouterPrimary,
+          params,
+          openrouterFallbacks
+        );
+      }
+    }
+
+    if (openrouterKey) {
+      return await this.callOpenAICompatible(
+        "https://openrouter.ai/api/v1",
+        openrouterKey,
+        openrouterPrimary,
+        params,
+        openrouterFallbacks
+      );
+    }
+
     return await this.callGeminiWithRotation(params);
   }
 
@@ -304,60 +335,118 @@ export class LlmService {
       userPrompt: string;
       schema: z.ZodType<T, z.ZodTypeDef, unknown>;
       timeoutMs?: number;
-    }
+    },
+    fallbackModels: string[] = []
   ): Promise<LlmJsonResult<T>> {
     const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: params.systemPrompt },
-          { role: "user", content: params.userPrompt },
-        ],
-      }),
-      signal: AbortSignal.timeout(params.timeoutMs ?? 45000),
-    });
+    const isOpenRouter = baseUrl.includes("openrouter.ai");
+    const normalizeModel = (m: string) =>
+      isOpenRouter && !m.includes("/") ? `openai/${m}` : m;
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`OpenAI gateway HTTP ${res.status}: ${errText.slice(0, 300)}`);
+    const candidates = Array.from(
+      new Set([normalizeModel(model), ...fallbackModels.map(normalizeModel)].filter(Boolean))
+    );
+    let lastError: unknown;
+
+    for (const candidateModel of candidates) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+              ...(isOpenRouter
+                ? { "HTTP-Referer": "https://simhours.10academy.org", "X-Title": this.config.harnessName }
+                : {}),
+            },
+            body: JSON.stringify({
+              model: candidateModel,
+              temperature: 0,
+              max_tokens: 4096,
+              response_format: { type: "json_object" },
+              ...(isOpenRouter ? { usage: { include: true } } : {}),
+              messages: [
+                { role: "system", content: params.systemPrompt },
+                { role: "user", content: params.userPrompt },
+              ],
+            }),
+            signal: AbortSignal.timeout(params.timeoutMs ?? 45000),
+          });
+
+          if (res.status === 429 || res.status >= 500) {
+            const errText = await res.text().catch(() => "");
+            lastError = new Error(
+              `OpenAI gateway (${candidateModel}) HTTP ${res.status}: ${errText.slice(0, 300)}`
+            );
+            log.warn("OpenAI-compatible gateway transient error; retrying", {
+              model: candidateModel,
+              attempt: attempt + 1,
+              status: res.status,
+            });
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+            continue;
+          }
+
+          if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            throw new Error(
+              `OpenAI gateway (${candidateModel}) HTTP ${res.status}: ${errText.slice(0, 300)}`
+            );
+          }
+
+          const body = (await res.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+            usage?: {
+              prompt_tokens?: number;
+              completion_tokens?: number;
+              cost_usd?: number;
+              cost?: number;
+            };
+          };
+
+          const rawText = body.choices?.[0]?.message?.content ?? "";
+          const validated = params.schema.parse(JSON.parse(this.extractJsonBlock(rawText)));
+
+          const promptTokens = body.usage?.prompt_tokens ?? 0;
+          const completionTokens = body.usage?.completion_tokens ?? 0;
+          const costUsd =
+            body.usage?.cost ??
+            body.usage?.cost_usd ??
+            (promptTokens * 0.15 + completionTokens * 0.6) / 1_000_000;
+
+          this.db.recordLlmUsage({
+            run_id: params.runId,
+            stage: params.stage,
+            model: candidateModel,
+            prompt_tokens: promptTokens,
+            completion_tokens: completionTokens,
+            cost_usd: costUsd,
+          });
+
+          return {
+            data: validated,
+            model: candidateModel,
+            prompt_tokens: promptTokens,
+            completion_tokens: completionTokens,
+            cost_usd: costUsd,
+          };
+        } catch (err) {
+          lastError = err;
+          log.warn("OpenAI-compatible gateway call failed", {
+            model: candidateModel,
+            attempt: attempt + 1,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          // Only retry same model on network/timeout; otherwise fall back to next model candidate
+          const msg = err instanceof Error ? err.message.toLowerCase() : "";
+          const retryable = msg.includes("timeout") || msg.includes("fetch failed") || msg.includes("http 429") || msg.includes("http 5");
+          if (!retryable) break;
+        }
+      }
     }
 
-    const body = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number; cost_usd?: number };
-    };
-
-    const rawText = body.choices?.[0]?.message?.content ?? "";
-    const validated = params.schema.parse(JSON.parse(this.extractJsonBlock(rawText)));
-
-    const promptTokens = body.usage?.prompt_tokens ?? 0;
-    const completionTokens = body.usage?.completion_tokens ?? 0;
-    const costUsd = body.usage?.cost_usd ?? (promptTokens * 0.15 + completionTokens * 0.6) / 1_000_000;
-
-    this.db.recordLlmUsage({
-      run_id: params.runId,
-      stage: params.stage,
-      model,
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      cost_usd: costUsd,
-    });
-
-    return {
-      data: validated,
-      model,
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      cost_usd: costUsd,
-    };
+    throw lastError instanceof Error ? lastError : new Error("OpenAI-compatible gateway failed");
   }
 
   private async callAnthropicCompatible<T>(

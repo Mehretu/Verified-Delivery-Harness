@@ -407,7 +407,7 @@ export class BuilderService {
   ): void {
     fs.writeFileSync(workerPath, candidateCode, "utf8");
     try {
-      execFileSync("node", ["--check", workerPath], { stdio: "pipe" });
+      execFileSync(process.execPath, ["--check", workerPath], { stdio: "pipe" });
     } catch (err) {
       log.warn("Generated worker failed node --check syntax validation; falling back", {
         workerPath,

@@ -31,6 +31,10 @@ export interface HarnessConfig {
   sandboxOpenAIBaseUrl: string;
   sandboxAnthropicBaseUrl: string;
   sandboxModelApiKey: string;
+  openrouterApiKey?: string;
+  openrouterModel?: string;
+  openrouterFallbackModels?: string[];
+  preferFreeGemini?: boolean;
   budgetUsd: number | null;
 }
 
