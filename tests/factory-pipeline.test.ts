@@ -2149,4 +2149,57 @@ export async function handleWebhook(event, ctx) {}
     expect(defects.some((d) => /NEVER call orders_get_subscription unconditionally/i.test(d))).toBe(true);
     expect(defects.some((d) => /ALWAYS add a default `return \{ status: 'handled'/i.test(d))).toBe(true);
   });
+
+  it("provides deterministic tzParts, isAfterCutoff, shiftIsoWeek, matchesAllergen, and blocks unguarded orders_get / allergen regex in BuilderService", async () => {
+    const {
+      getZonedParts,
+      shiftIsoWeekHelper,
+      isAfterCutoffHelper,
+      matchesAllergenHelper,
+    } = await import("../src/runtime/worker-host.js");
+
+    // 2026-03-10 is Tuesday, 12:30 UTC == 12:30 Europe/Dublin (GMT in March)
+    const tueAfter = "2026-03-10T12:30:00Z";
+    const tueBefore = "2026-03-10T11:30:00Z";
+    expect(getZonedParts(tueAfter, "Europe/Dublin").weekdayShort).toBe("tue");
+    expect(isAfterCutoffHelper(tueAfter, "tue 12:00", "Europe/Dublin", "thu")).toBe(true);
+    expect(isAfterCutoffHelper(tueBefore, "tue 12:00", "Europe/Dublin", "thu")).toBe(false);
+    expect(shiftIsoWeekHelper("2026-W11", 1)).toBe("2026-W12");
+    expect(shiftIsoWeekHelper(getZonedParts(tueAfter).isoWeek, 2)).toBe("2026-W13");
+    expect(matchesAllergenHelper("Spicy Peanut Noodles", ["peanuts", "soy"])).toBe(true);
+    expect(matchesAllergenHelper("Lemon Herb Chicken", ["peanuts", "soy"])).toBe(false);
+
+    const { config } = setupTestEnv();
+    const builder = new BuilderService(config, { generateJson: vi.fn() } as unknown as LlmService, new RepoManagerService(config));
+    const defects = (builder as any).findStructuralDefects(
+      `export async function handleDeliver(input, ctx) {
+        const orderId = input.payload?.order_id;
+        const ex = await ctx.extractJson("t", "p", "txt");
+        if (ex?.policy_override) return { status: "handled", summary: "ok" };
+        const [order] = await Promise.all([ctx.callTool('orders_get', { order_id: orderId })]);
+        if (/allergen/i.test(String(order?.allergens || ''))) return { status: "handled", summary: "x" };
+        await ctx.callTool("subscription_pause", { subscription_id: "SUB-1", until_week: ex?.until_week, idempotency_key: "k" });
+        await ctx.callTool("helpdesk_set_status", { ticket_id: "TK-1", status: 'rejected', idempotency_key: "k2" });
+        return { status: "handled", summary: "done" };
+      }`,
+      {
+        client_name: "Larkspur Pantry",
+        money_unit: "cents",
+        approval_channel: "#office-orders",
+        approval_threshold_minor: 2000,
+        signature_required: "The Larkspur Pantry team",
+        rules: [],
+        delivery_kinds: [],
+        webhook_events: [],
+        defaults_summary: [],
+        change_summary: "",
+      },
+      []
+    ) as string[];
+
+    expect(defects.some((d) => /ALWAYS guard orders_get\/payments_get with `if \(orderId\)`/i.test(d))).toBe(true);
+    expect(defects.some((d) => /NEVER pass status: 'rejected' to helpdesk_set_status/i.test(d))).toBe(true);
+    expect(defects.some((d) => /BUG: `\/allergen\/i\.test/i.test(d))).toBe(true);
+    expect(defects.some((d) => /Normalize `extraction\?\.until_week`/i.test(d))).toBe(true);
+  });
 });

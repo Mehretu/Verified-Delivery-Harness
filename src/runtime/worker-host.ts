@@ -47,6 +47,22 @@ export interface WorkerRuntimeContext {
   storePut: (scope: string, key: string, value: unknown) => void;
   firstTime: (scope: string, key: string) => boolean;
   diffDays: (fromIso: string, toIso: string) => number;
+  tzParts: (
+    isoStr: string,
+    timeZone?: string
+  ) => {
+    weekdayShort: "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+    weekdayIdx: number;
+    hour: number;
+    minute: number;
+    isoDate: string;
+    isoWeek: string;
+    nextIsoWeek: string;
+  };
+  shiftIsoWeek: (baseWeekOrIso: string | number | null | undefined, offsetWeeks: number, fallbackIso?: string) => string;
+  isAfterCutoff: (virtualNowIso: string, cutoffSpec: string, timeZone?: string) => boolean;
+  matchesAllergen: (mealOrObj: unknown, allergens: unknown) => boolean;
+  safeCall: (name: string, args?: Record<string, unknown>) => Promise<{ ok: boolean; data?: unknown; error?: string }>;
   log: (msg: string, meta?: Record<string, unknown>) => void;
 }
 
@@ -56,6 +72,140 @@ function parseCalendarDayUtc(dateStr: string): number {
   const m = String(dateStr).match(/(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return NaN;
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+const WEEKDAY_SHORTS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+
+function parseIsoWeekStartUtc(weekStr: string): number {
+  const m = String(weekStr || "").match(/^(\d{4})-W(\d{1,2})$/i);
+  if (!m) return NaN;
+  const year = Number(m[1]);
+  const week = Number(m[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(week) || week < 1 || week > 53) return NaN;
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const week1MondayMs = jan4.getTime() - (jan4Day - 1) * 86_400_000;
+  return week1MondayMs + (week - 1) * 7 * 86_400_000;
+}
+
+export function getZonedParts(
+  isoStr: string,
+  timeZone = "UTC"
+): {
+  weekdayShort: "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+  weekdayIdx: number;
+  hour: number;
+  minute: number;
+  isoDate: string;
+  isoWeek: string;
+  nextIsoWeek: string;
+} {
+  const ms = Date.parse(isoStr);
+  const d = new Date(Number.isFinite(ms) ? ms : Date.now());
+  let year = d.getUTCFullYear();
+  let month = d.getUTCMonth() + 1;
+  let day = d.getUTCDate();
+  let hour = d.getUTCHours();
+  let minute = d.getUTCMinutes();
+  try {
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(d).map((p) => [p.type, p.value]));
+    year = Number(parts.year || year);
+    month = Number(parts.month || month);
+    day = Number(parts.day || day);
+    hour = Number(parts.hour === "24" ? 0 : parts.hour ?? hour);
+    minute = Number(parts.minute ?? minute);
+  } catch {
+    // Fallback to UTC parts if invalid IANA zone passed
+  }
+  const localAsUtc = new Date(Date.UTC(year, month - 1, day));
+  const weekdayIdx = localAsUtc.getUTCDay();
+  const isoDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const isoWeek = toIsoWeek(`${isoDate}T12:00:00Z`);
+  const nextIsoWeek = toIsoWeek(new Date(localAsUtc.getTime() + 7 * 86_400_000).toISOString());
+  return {
+    weekdayShort: WEEKDAY_SHORTS[weekdayIdx] ?? "mon",
+    weekdayIdx,
+    hour,
+    minute,
+    isoDate,
+    isoWeek,
+    nextIsoWeek,
+  };
+}
+
+export function shiftIsoWeekHelper(
+  baseWeekOrIso: string | number | null | undefined,
+  offsetWeeks: number,
+  fallbackIso?: string
+): string {
+  const s = baseWeekOrIso === null || baseWeekOrIso === undefined ? "" : String(baseWeekOrIso).trim();
+  const startMs = parseIsoWeekStartUtc(s);
+  if (Number.isFinite(startMs)) {
+    return toIsoWeek(new Date(startMs + offsetWeeks * 7 * 86_400_000).toISOString());
+  }
+  const rawDateMs = parseCalendarDayUtc(s);
+  if (Number.isFinite(rawDateMs)) {
+    return toIsoWeek(new Date(rawDateMs + offsetWeeks * 7 * 86_400_000).toISOString());
+  }
+  const baseMs = fallbackIso && Number.isFinite(Date.parse(fallbackIso)) ? Date.parse(fallbackIso) : Date.now();
+  return toIsoWeek(new Date(baseMs + offsetWeeks * 7 * 86_400_000).toISOString());
+}
+
+export function isAfterCutoffHelper(
+  virtualNowIso: string,
+  cutoffSpec: string,
+  timeZone = "UTC",
+  deliveryWeekdayShort?: string
+): boolean {
+  const spec = String(cutoffSpec || "").trim().toLowerCase();
+  const m = spec.match(/^(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s+(\d{1,2}):(\d{2})$/);
+  if (!m) return false;
+  const cutDayIdx = WEEKDAY_SHORTS.indexOf(m[1] as (typeof WEEKDAY_SHORTS)[number]);
+  const cutHour = Number(m[2]);
+  const cutMin = Number(m[3]);
+  if (cutDayIdx < 0 || !Number.isFinite(cutHour) || !Number.isFinite(cutMin)) return false;
+
+  const now = getZonedParts(virtualNowIso, timeZone);
+  const nowMinutesSinceSun0 = now.weekdayIdx * 1440 + now.hour * 60 + now.minute;
+  const cutMinutesSinceSun0 = cutDayIdx * 1440 + cutHour * 60 + cutMin;
+
+  if (deliveryWeekdayShort) {
+    const delPrefix = deliveryWeekdayShort.trim().toLowerCase().slice(0, 3);
+    const delDayIdx = WEEKDAY_SHORTS.indexOf(delPrefix as (typeof WEEKDAY_SHORTS)[number]);
+    if (delDayIdx >= 0) {
+      if (now.weekdayIdx === delDayIdx) return true;
+      const distCutToDel = (delDayIdx * 1440 - cutMinutesSinceSun0 + 7 * 1440) % (7 * 1440);
+      const distNowToDel = (delDayIdx * 1440 - nowMinutesSinceSun0 + 7 * 1440) % (7 * 1440);
+      // Inclusive of cutoff minute and anytime closer to delivery day within the 7-day cycle
+      return distNowToDel > 0 && distNowToDel <= distCutToDel;
+    }
+  }
+  // Without explicit delivery day, compare within current Sun..Sat window (after cutoff if > cutoff, and Saturday cutoff on Sun morning is pre-cutoff for Tue)
+  return nowMinutesSinceSun0 >= cutMinutesSinceSun0;
+}
+
+export function matchesAllergenHelper(mealOrObj: unknown, allergens: unknown): boolean {
+  const declaredList = (Array.isArray(allergens) ? allergens : String(allergens || "").split(/[,;]/))
+    .map((a) => String(a || "").trim().toLowerCase())
+    .filter((a) => a.length > 0 && a !== "none" && a !== "null");
+  if (declaredList.length === 0) return false;
+  const mealText =
+    typeof mealOrObj === "string"
+      ? mealOrObj.toLowerCase()
+      : JSON.stringify(mealOrObj ?? "").toLowerCase();
+  return declaredList.some((a) => {
+    const stem = a.length > 3 && a.endsWith("s") ? a.slice(0, -1) : a;
+    return mealText.includes(a) || mealText.includes(stem);
+  });
 }
 
 function toIsoWeek(dateStr?: string): string {
@@ -282,39 +432,49 @@ export function buildWorkerContext(params: {
       .digest("hex")
       .slice(0, 32);
 
-  return {
+  const callToolFn = async (name: string, args: Record<string, unknown> = {}) => {
+    if (!params.world) {
+      throw new Error(`No world client available for tool ${name}`);
+    }
+    await ensureTools();
+    const schema = params.toolCache.get(name)?.inputSchema ?? null;
+    const entityHint = String(
+      args.ticket_id ?? args.order_id ?? args.id ?? args.approval_id ?? params.runId
+    );
+    const adaptedArgs = adaptArgsToToolSchema(
+      name,
+      args,
+      schema,
+      makeKey(params.productId, name, entityHint),
+      params.defaultVirtualNow
+    );
+    try {
+      return await params.world.callTool(name, adaptedArgs);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("invalid_args")) {
+        log.warn("World tool rejected arguments", {
+          tool: name,
+          sentArgs: adaptedArgs,
+          schemaProps: schema ? Object.keys((schema.properties as Record<string, unknown>) ?? {}) : [],
+          schemaRequired: schema?.required ?? [],
+        });
+      }
+      throw err;
+    }
+  };
+
+  const ctxObj: WorkerRuntimeContext = {
     version: params.version,
     productId: params.productId,
     runId: params.runId,
-    callTool: async (name: string, args: Record<string, unknown> = {}) => {
-      if (!params.world) {
-        throw new Error(`No world client available for tool ${name}`);
-      }
-      await ensureTools();
-      const schema = params.toolCache.get(name)?.inputSchema ?? null;
-      const entityHint = String(
-        args.ticket_id ?? args.order_id ?? args.id ?? args.approval_id ?? params.runId
-      );
-      const adaptedArgs = adaptArgsToToolSchema(
-        name,
-        args,
-        schema,
-        makeKey(params.productId, name, entityHint),
-        params.defaultVirtualNow
-      );
+    callTool: callToolFn,
+    safeCall: async (name: string, args: Record<string, unknown> = {}) => {
       try {
-        return await params.world.callTool(name, adaptedArgs);
+        const data = await ctxObj.callTool(name, args);
+        return { ok: true, data };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg.includes("invalid_args")) {
-          log.warn("World tool rejected arguments", {
-            tool: name,
-            sentArgs: adaptedArgs,
-            schemaProps: schema ? Object.keys((schema.properties as Record<string, unknown>) ?? {}) : [],
-            schemaRequired: schema?.required ?? [],
-          });
-        }
-        throw err;
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     },
     hasTool: (name: string) => params.toolCache.has(name),
@@ -358,8 +518,13 @@ export function buildWorkerContext(params: {
       if (Number.isNaN(a) || Number.isNaN(b)) return 0;
       return Math.floor((b - a) / 86_400_000);
     },
+    tzParts: getZonedParts,
+    shiftIsoWeek: shiftIsoWeekHelper,
+    isAfterCutoff: isAfterCutoffHelper,
+    matchesAllergen: matchesAllergenHelper,
     log: (msg, meta) => log.info(`[${params.productId}@${params.version}] ${msg}`, meta),
   };
+  return ctxObj;
 }
 
 async function startWorkerHost() {

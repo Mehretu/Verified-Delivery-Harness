@@ -232,6 +232,9 @@ export class DiscoveryService {
                 display_name: p.display_name,
                 role: p.role,
               })),
+              questions_asked_per_persona: Object.fromEntries(
+                people.map((p) => [p.id, qa.filter((q) => q.persona_id === p.id).length])
+              ),
               available_tools: tools
                 .filter(
                   (t) =>
@@ -270,9 +273,16 @@ export class DiscoveryService {
           for (const item of planned.data.questions) {
             if (qa.length >= prompts.maxQuestionsPerOrder) break;
             const person = personaById.get(item.persona_id);
-            if (person) {
-              await askAndRecord(person, item.question);
+            if (!person) continue;
+            // Prevent one persona from monopolizing the 60-question budget while peers are under-probed
+            const askedForThis = qa.filter((q) => q.persona_id === person.id).length;
+            const minPeerAsked = Math.min(
+              ...people.map((p) => qa.filter((q) => q.persona_id === p.id).length)
+            );
+            if (people.length > 1 && askedForThis >= Math.max(12, minPeerAsked + 6)) {
+              continue;
             }
+            await askAndRecord(person, item.question);
           }
 
           let unprobedAfter = getUnprobedPersonas();
@@ -446,6 +456,66 @@ export class DiscoveryService {
               person,
               `What are the exact rules, values, edge cases, and requirements for ${topic}?`
             );
+          }
+        }
+      }
+
+      // Cross-persona keyword diversity sweep: ensure under-probed personas receive short keyword probes
+      // for key tool verbs / schedule / safety concepts not yet asked to them (e.g. swap, allergen, schedule/report)
+      if (qa.length < prompts.maxQuestionsPerOrder && qa.length >= 6 && people.length > 1) {
+        const keywordProbes: Array<{ match: RegExp; roleHint?: RegExp; question: string; kw: string }> = [];
+        const toolNamesLower = tools.map((t) => t.name.toLowerCase()).join(" ");
+        const reqAndPages = `${order.request_text}\n${policyBlob}`.toLowerCase();
+        if (/\bswap\b|allergen/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /\bswap\b|allergen/i,
+            roleHint: /kitchen|ops|operation|culinary|support/i,
+            question: "What are the meal swap and allergen rules?",
+            kw: "allergen",
+          });
+        }
+        if (/packing_report|schedule\.|report\b/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /report|schedule|monday/i,
+            roleHint: /kitchen|ops|operation|lead|support/i,
+            question: "What summary goes into the Monday schedule report?",
+            kw: "monday",
+          });
+        }
+        if (/\bmerge\b|duplicate/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /\bmerge\b|duplicate/i,
+            roleHint: /support|care|lead/i,
+            question: "Duplicate tickets and merge rules?",
+            kw: "duplicate",
+          });
+        }
+        if (/refund|accounts|threshold/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /accounts|threshold/i,
+            roleHint: /account|finance|billing/i,
+            question: "Exact amount threshold for #accounts approval?",
+            kw: "#accounts",
+          });
+        }
+        for (const probe of keywordProbes) {
+          if (qa.length >= prompts.maxQuestionsPerOrder) break;
+          const sortedPeople = [...people].sort(
+            (a, b) =>
+              qa.filter((q) => q.persona_id === a.id).length -
+              qa.filter((q) => q.persona_id === b.id).length
+          );
+          const target =
+            sortedPeople.find(
+              (p) =>
+                (!probe.roleHint || probe.roleHint.test(`${p.role ?? ""} ${p.id}`)) &&
+                !qa.some((q) => q.persona_id === p.id && q.question.toLowerCase().includes(probe.kw))
+            ) ?? sortedPeople[0];
+          const alreadyAsked = qa.some(
+            (q) => q.persona_id === target.id && q.question.toLowerCase().includes(probe.kw)
+          );
+          if (!alreadyAsked) {
+            await askAndRecord(target, probe.question);
           }
         }
       }

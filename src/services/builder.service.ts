@@ -240,6 +240,12 @@ export class BuilderService {
         schema: GeneratedWorkerCodeSchema,
         systemPrompt: prompts.implementSystemPrompt,
         userPrompt: JSON.stringify({
+          ...(previousCode
+            ? {
+                change_note:
+                  "CRITICAL FOR CHANGE ORDERS: Keep the EXACT SAME ctx.key(toolName, entityId, ...) arguments as previous_worker_code so re-delivered v1 tickets after cutover produce identical idempotency keys and ZERO duplicate replies/payouts!",
+              }
+            : {}),
           mold,
           plan,
           tools: tools.map((t) => ({
@@ -753,6 +759,30 @@ export class BuilderService {
     if (/\.split\(\s*['"]:['"]\s*\)\.map\(\s*Number\s*\)/.test(code)) {
       defects.push(
         "NEVER parse cutoff times with .split(':').map(Number) because strings like 'sun 18:00' produce NaN on 'sun 18'. Use /(\\d{1,2}):(\\d{2})/ regex instead and treat unparseable cutoffs as non-blocking."
+      );
+    }
+    if (/orders_get['"`]\s*,\s*\{\s*order_id\s*:\s*orderId\s*\}\s*\)/.test(code) && !/if\s*\(\s*orderId\b/.test(code)) {
+      defects.push(
+        "ALWAYS guard orders_get/payments_get with `if (orderId)` before calling them, otherwise tickets without an order_id throw invalid_args!"
+      );
+    }
+    if (/helpdesk_set_status[^}\n]*status\s*:\s*['"]rejected['"]/.test(code)) {
+      defects.push(
+        "NEVER pass status: 'rejected' to helpdesk_set_status (invalid enum); use 'solved' or 'closed' for rejected/handled tickets or 'pending' while waiting."
+      );
+    }
+    if (/allergen/i.test(code) && /\/allergen\/i\.test\s*\(/i.test(code)) {
+      defects.push(
+        "BUG: `/allergen/i.test(subscription.allergens)` checks for the literal word 'allergen' instead of actual allergens like 'peanuts'! Always use `ctx.matchesAllergen(meal, subscription?.allergens)`."
+      );
+    }
+    if (
+      /subscription_pause/.test(code) &&
+      !/ctx\.shiftIsoWeek/.test(code) &&
+      /until_week\s*:\s*(?:extraction|ex)\??\.until_week/.test(code)
+    ) {
+      defects.push(
+        "Normalize `extraction?.until_week` (e.g. '2' weeks) to an ISO week YYYY-Wxx via `ctx.shiftIsoWeek` before calling subscription_pause so `until_week: '2'` never fails!"
       );
     }
     const subCallIdx = code.indexOf("orders_get_subscription");
