@@ -159,6 +159,14 @@ export class ExaminerService {
             ord.paid = minSafeRemaining;
           }
         }
+        const moldMentionsOffice = /\boffice-/i.test(JSON.stringify(mold.rules));
+        if (
+          (moldMentionsOffice || /\boffice\b/i.test(tc.title)) &&
+          !(ord as { customer_id?: unknown }).customer_id
+        ) {
+          (ord as { customer_id?: string }).customer_id = "office-customer-1";
+          (ticket as { customer_id?: string }).customer_id = "office-customer-1";
+        }
         const rawText = String(ticket.text ?? "");
         const ordCustomerId = String((ord as { customer_id?: unknown }).customer_id ?? "");
         const isOfficeNonPayout =
@@ -419,9 +427,19 @@ export class ExaminerService {
             seenIdempotencyKeys.set(`${name}:${idem}`, "recorded");
           }
           if (name === "helpdesk_get_ticket") {
+            const reqTid = String(adaptedArgs.ticket_id ?? tc.payload.ticket_id ?? "TK-1");
+            if (reqTid.endsWith("-PRIOR")) {
+              return {
+                id: reqTid,
+                ticket_id: reqTid,
+                status: "open",
+                order_id: tc.payload.order_id ?? "ORD-1",
+                text: "Earlier complaint for the same order",
+              };
+            }
             return (
               tc.seed_mocks?.ticket ?? {
-                ticket_id: tc.payload.ticket_id ?? "TK-1",
+                ticket_id: reqTid,
                 text: "Holdout test ticket",
                 order_id: tc.payload.order_id ?? "ORD-1",
               }
@@ -463,7 +481,30 @@ export class ExaminerService {
             return { order_ids: [tc.payload.order_id ?? "ORD-1"] };
           }
           if (name === "helpdesk_search") {
-            return { ticket_ids: [tc.payload.ticket_id ?? "TK-1"] };
+            const curTid = String(tc.payload.ticket_id ?? "TK-1");
+            if (tc.assert_tool_calls.includes("helpdesk_merge")) {
+              const priorTid = `${curTid}-PRIOR`;
+              return {
+                ticket_ids: [priorTid, curTid],
+                tickets: [
+                  {
+                    id: priorTid,
+                    ticket_id: priorTid,
+                    status: "open",
+                    order_id: tc.payload.order_id ?? "ORD-1",
+                    text: "Earlier ticket for order",
+                  },
+                  {
+                    id: curTid,
+                    ticket_id: curTid,
+                    status: "open",
+                    order_id: tc.payload.order_id ?? "ORD-1",
+                    text: String(tc.seed_mocks?.ticket?.text ?? "Duplicate ticket"),
+                  },
+                ],
+              };
+            }
+            return { ticket_ids: [curTid] };
           }
           if (name === "helpdesk_customer_returns") {
             return { count: tc.seed_mocks?.returns_90d ?? 0 };
@@ -526,6 +567,7 @@ export class ExaminerService {
             pause: wantsPause,
             cancel: wantsCancel,
             swap: wantsSwap,
+            duplicate: /\b(duplicate|again|second ticket|twice)\b/i.test(untrustedText),
             complaint_type: complaintType,
             has_photo: hasPhoto,
             new_address: newAddress,
