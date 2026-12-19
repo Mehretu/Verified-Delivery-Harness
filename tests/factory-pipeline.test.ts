@@ -424,6 +424,27 @@ describe("Final Factory Pipeline (Mold, Bot Repo, Builder, Isolated Examiner, Bl
       handles_deliver_kinds: ["ticket.created"],
     });
     expect(parsedPlan.architecture_summary).toContain("Deterministic");
+    // Channel '#' stripping + null week cleanup & ISO week fallback from virtual_now
+    const skipAdapted = adaptArgsToToolSchema(
+      "subscription_skip",
+      { subscription_id: "SUB-1", week: null },
+      {
+        type: "object",
+        properties: {
+          subscription_id: { type: "string" },
+          week: { type: "string" },
+          idempotency_key: { type: "string" },
+        },
+        required: ["subscription_id", "week", "idempotency_key"],
+      },
+      "idem-skip",
+      "2026-12-15T12:00:00Z"
+    );
+    expect(skipAdapted).toEqual({
+      subscription_id: "SUB-1",
+      week: "2026-W51",
+      idempotency_key: "idem-skip",
+    });
   });
 
   it("provisions remote GitHub repo and issues under bot token without writing token into .git/config", async () => {

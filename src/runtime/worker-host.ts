@@ -58,6 +58,17 @@ function parseCalendarDayUtc(dateStr: string): number {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
+function toIsoWeek(dateStr?: string): string {
+  const ms = dateStr ? Date.parse(dateStr) : NaN;
+  const d = new Date(Number.isFinite(ms) ? ms : Date.now());
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+}
+
 function unwrapProperties(schema: Record<string, unknown> | null): {
   props: Record<string, Record<string, unknown>>;
   required: string[];
@@ -91,7 +102,8 @@ export function adaptArgsToToolSchema(
   toolName: string,
   rawArgs: Record<string, unknown>,
   schema: Record<string, unknown> | null,
-  fallbackIdempotencyKey: string
+  fallbackIdempotencyKey: string,
+  defaultVirtualNow?: string
 ): Record<string, unknown> {
   const cleanedRaw: Record<string, unknown> = { ...rawArgs };
   for (const chKey of ["channel", "channel_name"]) {
@@ -100,7 +112,7 @@ export function adaptArgsToToolSchema(
     }
   }
 
-  const { props } = unwrapProperties(schema);
+  const { props, required } = unwrapProperties(schema);
   const allowedKeys = Object.keys(props);
   if (allowedKeys.length === 0) {
     return cleanedRaw;
@@ -110,7 +122,7 @@ export function adaptArgsToToolSchema(
   const out: Record<string, unknown> = {};
 
   for (const [k, v] of Object.entries(cleanedRaw)) {
-    if (allowedSet.has(k) && v !== undefined) {
+    if (allowedSet.has(k) && v !== undefined && v !== null && v !== "") {
       out[k] = v;
     }
   }
@@ -148,6 +160,14 @@ export function adaptArgsToToolSchema(
   if (allowedSet.has("idempotency_key") && !out.idempotency_key) {
     out.idempotency_key = fallbackIdempotencyKey;
   }
+  for (const reqKey of required) {
+    if (out[reqKey] !== undefined) continue;
+    if (reqKey === "week" || reqKey === "until_week") {
+      out[reqKey] = toIsoWeek(defaultVirtualNow);
+    } else if (reqKey === "reason" || reqKey === "summary") {
+      out[reqKey] = "Policy execution";
+    }
+  }
 
   // Coerce basic primitive types declared in schema
   for (const [k, val] of Object.entries(out)) {
@@ -174,6 +194,7 @@ export function buildWorkerContext(params: {
   db: HarnessDB;
   llm: LlmService;
   gatewayOverride: ModelGatewayOverride | null;
+  defaultVirtualNow?: string;
 }): WorkerRuntimeContext {
   const ensureTools = async () => {
     if (params.toolCache.size > 0 || !params.world) return;
@@ -205,7 +226,8 @@ export function buildWorkerContext(params: {
         name,
         args,
         schema,
-        makeKey(params.productId, name, entityHint)
+        makeKey(params.productId, name, entityHint),
+        params.defaultVirtualNow
       );
       try {
         return await params.world.callTool(name, adaptedArgs);
@@ -296,6 +318,11 @@ async function startWorkerHost() {
         ? new WorldClient(mcpUrl, token, `worker-${version}`)
         : null;
 
+    const defaultVirtualNow =
+      actionPath === "/deliver"
+        ? String((body.input as { virtual_now?: string } | undefined)?.virtual_now ?? "")
+        : undefined;
+
     const ctx = buildWorkerContext({
       version,
       productId,
@@ -305,6 +332,7 @@ async function startWorkerHost() {
       db,
       llm,
       gatewayOverride,
+      defaultVirtualNow,
     });
 
     try {
