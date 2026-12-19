@@ -281,8 +281,12 @@ export class BuilderService {
           }),
           timeoutMs: 60000,
         });
-        extractionPrompt = expanded.data.extraction_system_prompt;
-        workerCode = expanded.data.module_code;
+        if (typeof expanded.data.extraction_system_prompt === "string") {
+          extractionPrompt = expanded.data.extraction_system_prompt;
+        }
+        if (typeof expanded.data.module_code === "string" && expanded.data.module_code.trim()) {
+          workerCode = expanded.data.module_code;
+        }
         implIn += expanded.prompt_tokens;
         implOut += expanded.completion_tokens;
         implCost += expanded.cost_usd;
@@ -443,9 +447,14 @@ export class BuilderService {
     tools: WorldToolDefinition[]
   ): string[] {
     const defects: string[] = [];
-    if (/\/\/\s*\.\.\.|additional logic goes here|logic goes here|\/\/\s*TODO\b/i.test(code)) {
+    if (/\/\/\s*\.\.\.|additional logic goes here|logic goes here|\/\/\s*Handle\s+.+\shere\b|\/\/\s*TODO\b/i.test(code)) {
       defects.push(
         "Replace placeholder comments with complete executable JS branches for every rule in mold.rules."
+      );
+    }
+    if (!/policy_override/.test(code)) {
+      defects.push(
+        "Always check extraction?.policy_override / override regex BEFORE any payout tool and return { status: 'handled', summary: 'Ignored policy override' }."
       );
     }
     if (/\bnew\s+Date\s*\(\s*\)/.test(code)) {

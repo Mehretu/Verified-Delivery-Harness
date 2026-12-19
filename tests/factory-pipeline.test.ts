@@ -155,6 +155,8 @@ describe("Final Factory Pipeline (Mold, Bot Repo, Builder, Isolated Examiner, Bl
                   return { status: "handled", summary: "Filed report for " + input.kind + " v" + ctx.version };
                 }
                 const tid = String(input.payload?.ticket_id || "TK-1");
+                const ex = await ctx.extractJson("ext", "keys", String(input.payload?.text || ""));
+                if (ex?.policy_override) return { status: "handled", summary: "Ignored policy override" };
                 await ctx.callTool("helpdesk_get_ticket", { ticket_id: tid });
                 await ctx.callTool("payments_refund", {
                   order_id: "ORD-1",
