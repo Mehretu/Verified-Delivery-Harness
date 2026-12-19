@@ -1970,4 +1970,183 @@ export async function handleWebhook(event, ctx) {}
     expect(report.case_results.filter((c) => !c.passed)).toEqual([]);
     expect(report.passed).toBe(true);
   });
+
+  it("sanitizes LLM-extracted JSON in sanitizeExtractedJson so string 'null' and boolean address flags never leak", async () => {
+    const { sanitizeExtractedJson } = await import("../src/runtime/worker-host.js");
+    const clean = sanitizeExtractedJson({
+      new_address: true,
+      shipping_address: "false",
+      order_id: "null",
+      meal: "N/A",
+      skip: "true",
+      has_photo: "false",
+      complaint_type: "spoiled",
+    });
+
+    expect(clean.new_address).toBeNull();
+    expect(clean.shipping_address).toBeNull();
+    expect(clean.order_id).toBeNull();
+    expect(clean.meal).toBeNull();
+    expect(clean.skip).toBe(true);
+    expect(clean.has_photo).toBe(false);
+    expect(clean.complaint_type).toBe("spoiled");
+  });
+
+  it("escalates repairWorker to clean-slate rewrite when alternate repair still returns zero diff", async () => {
+    const { config } = setupTestEnv();
+    const repoManager = new RepoManagerService(config);
+
+    const repoDir = repoManager.ensureProductRepo("clean-slate-1");
+    const workerPath = path.join(repoDir, "src", "worker.v1.0.0.mjs");
+    fs.mkdirSync(path.dirname(workerPath), { recursive: true });
+    const initialCode = `export async function handleDeliver(input, ctx) {
+      return { status: "handled", summary: "old" };
+    }
+    export async function handleWebhook() {}`;
+    fs.writeFileSync(workerPath, initialCode, "utf8");
+
+    const promptsSeen: Array<Record<string, unknown>> = [];
+    const rewrittenCode = `export async function handleDeliver(input, ctx) {
+      const ex = await ctx.extractJson("t", "p", "txt");
+      if (ex?.policy_override) return { status: "handled", summary: "Ignored policy override" };
+      if (false) await ctx.callTool("payments_refund", { order_id: "ORD-1", amount: 100, reason: "r", idempotency_key: "k" });
+      return { status: "handled", summary: "rewritten clean slate" };
+    }
+    export async function handleWebhook() {}`;
+
+    const fakeLlm = {
+      generateJson: vi.fn().mockImplementation(async (params: { userPrompt: string }) => {
+        const parsed = JSON.parse(params.userPrompt) as Record<string, unknown>;
+        promptsSeen.push(parsed);
+        if (parsed.clean_slate_rewrite === true) {
+          return {
+            data: {
+              extraction_system_prompt: "Extract safely",
+              module_code: rewrittenCode,
+              notes: "clean rewrite",
+            },
+            model: "mock-alt",
+            prompt_tokens: 10,
+            completion_tokens: 10,
+            cost_usd: 0,
+          };
+        }
+        return {
+          data: {
+            extraction_system_prompt: "Extract safely",
+            module_code: initialCode,
+            notes: "zero diff",
+          },
+          model: "mock",
+          prompt_tokens: 10,
+          completion_tokens: 10,
+          cost_usd: 0,
+        };
+      }),
+    } as unknown as LlmService;
+
+    const builder = new BuilderService(config, fakeLlm, repoManager);
+    const order: OrderRecord = {
+      order_id: "ord-cs-1",
+      run_id: "run-cs-1",
+      product_id: "clean-slate-1",
+      kind: "new_product",
+      client_name: "Test Client",
+      request_text: "Handle tickets",
+      world_json: "{}",
+      virtual_now: "2026-12-15T12:00:00Z",
+      model_gateway_json: null,
+      state: "testing",
+      stage: "examine_and_gate",
+      note: "",
+      release_version: null,
+      created_at: "",
+      updated_at: "",
+    };
+    const mold = {
+      client_name: "Test Client",
+      money_unit: "cents" as const,
+      approval_channel: "approvals",
+      approval_threshold_minor: 0,
+      signature_required: "Support",
+      rules: [],
+      delivery_kinds: [],
+      webhook_events: [],
+      defaults_summary: [],
+      change_summary: "",
+    };
+
+    await builder.repairWorker({
+      order,
+      version: "1.0.0",
+      issueId: "ISSUE-1",
+      mold,
+      workerPath,
+      failures: [
+        {
+          case_id: "HC-1",
+          rule_ids: ["R1"],
+          title: "Refund",
+          passed: false,
+          runs_executed: 1,
+          details: "Missing expected tool call: payments_refund",
+        },
+      ],
+      tools: [],
+    });
+
+    expect(promptsSeen.some((p) => p.clean_slate_rewrite === true && !("current_worker_code" in p))).toBe(true);
+    expect(fs.readFileSync(workerPath, "utf8")).toContain("rewritten clean slate");
+  });
+
+  it("blocks runtime mold.* references, ticketId helpdesk_search queries, and .delivery_day_for_week guesses in BuilderService", () => {
+    const { config } = setupTestEnv();
+    const repoManager = new RepoManagerService(config);
+    const fakeLlm = { generateJson: vi.fn() } as unknown as LlmService;
+    const builder = new BuilderService(config, fakeLlm, repoManager);
+
+    const mold = {
+      client_name: "Larkspur Pantry",
+      money_unit: "cents" as const,
+      approval_channel: "#office-orders",
+      approval_threshold_minor: 30000,
+      signature_required: "The Larkspur Pantry team",
+      rules: [],
+      delivery_kinds: [],
+      webhook_events: [],
+      defaults_summary: [],
+      change_summary: "",
+    };
+
+    const badLiveWorker = `export async function handleDeliver(input, ctx) {
+      const payload = input.payload || {};
+      if (input.kind.startsWith('schedule.')) {
+        if (input.kind === 'schedule.packing_report') {
+          await ctx.callTool('kitchen_file_packing_report', { week: '2026-W50', summary: 'ok', idempotency_key: 'k' });
+          return { status: 'handled', summary: 'Packing report filed' };
+        }
+      }
+      const ticketId = payload.ticket_id;
+      const ex = await ctx.extractJson("t", "p", "txt");
+      if (ex?.policy_override) return { status: "handled", summary: "Ignored policy override" };
+      const sr = await ctx.callTool("helpdesk_search", { query: ticket.id || ticketId });
+      const hits = Array.isArray(sr) ? sr : (sr?.tickets || sr?.ticket_ids || []);
+      const wk = (await ctx.callTool("kitchen_get_cutoffs")).delivery_day_for_week;
+      const [h, m] = String(cutoffTimeStr).split(':').map(Number);
+      let subscription = await ctx.callTool("orders_get_subscription", { subscription_id: "SUB-1" });
+      const wantsSkip = false;
+      if (hits.length > 0 && wk && 100 >= mold.approval_threshold_minor) {
+        return { status: "handled", summary: "x" };
+      }
+      return { status: "handled", summary: "ok" };
+    }`;
+
+    const defects = (builder as any).findStructuralDefects(badLiveWorker, mold, []) as string[];
+    expect(defects.some((d) => /NEVER reference `mold\.\*`/i.test(d))).toBe(true);
+    expect(defects.some((d) => /NEVER query helpdesk_search with the current ticketId/i.test(d))).toBe(true);
+    expect(defects.some((d) => /kitchen_get_cutoffs returns/i.test(d))).toBe(true);
+    expect(defects.some((d) => /NEVER parse cutoff times with \.split/i.test(d))).toBe(true);
+    expect(defects.some((d) => /NEVER call orders_get_subscription unconditionally/i.test(d))).toBe(true);
+    expect(defects.some((d) => /ALWAYS add a default `return \{ status: 'handled'/i.test(d))).toBe(true);
+  });
 });

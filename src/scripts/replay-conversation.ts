@@ -126,10 +126,19 @@ async function main() {
       commitSha,
     });
 
-    for (let attempt = 1; !gate.passed && attempt <= 3; attempt++) {
-      const failures = gate.case_results.filter((c) => !c.passed);
+    const countPassed = (g: typeof gate) => g.case_results.filter((c) => c.passed).length;
+    let bestPassedCount = countPassed(gate);
+    let bestGate = gate;
+    let bestCode = fs.readFileSync(built.workerPath, "utf8");
+
+    for (let attempt = 1; !gate.passed && attempt <= 5; attempt++) {
+      if (bestCode && fs.readFileSync(built.workerPath, "utf8") !== bestCode) {
+        fs.writeFileSync(built.workerPath, bestCode, "utf8");
+      }
+      const failures = bestGate.case_results.filter((c) => !c.passed);
+      const useCleanRewrite = attempt >= 3;
       console.log(
-        `[sim:replay] Gate failed (${gate.case_results.filter((c) => c.passed).length}/${gate.case_results.length}), repair attempt ${attempt}/3: ${failures.map((f) => `${f.case_id}(${f.details})`).join("; ")}`
+        `[sim:replay] Gate failed (${bestPassedCount}/${bestGate.case_results.length}), ${useCleanRewrite ? "clean-rewrite" : "repair"} attempt ${attempt}/5: ${failures.map((f) => `${f.case_id}(${f.details})`).join("; ")}`
       );
       commitSha = await builderService.repairWorker({
         order,
@@ -139,6 +148,7 @@ async function main() {
         workerPath: built.workerPath,
         failures,
         tools: conv.tools,
+        forceCleanRewrite: useCleanRewrite,
       });
       gate = await examinerService.examineAndGate({
         order,
@@ -149,6 +159,15 @@ async function main() {
         workerPath: built.workerPath,
         commitSha,
       });
+      const passedNow = countPassed(gate);
+      if (gate.passed || passedNow >= bestPassedCount) {
+        bestPassedCount = passedNow;
+        bestGate = gate;
+        bestCode = fs.readFileSync(built.workerPath, "utf8");
+      }
+    }
+    if (!gate.passed) {
+      gate = bestGate;
     }
 
     const passedCount = gate.case_results.filter((c) => c.passed).length;

@@ -326,9 +326,10 @@ export class BuilderService {
     workerPath: string;
     failures: ExaminerCaseResult[];
     tools?: WorldToolDefinition[];
+    forceCleanRewrite?: boolean;
   }): Promise<string> {
     const startedAt = Date.now();
-    const { order, version, issueId, mold, workerPath, failures, tools } = params;
+    const { order, version, issueId, mold, workerPath, failures, tools, forceCleanRewrite } = params;
     const prompts = loadPromptJson<BuilderPromptsConfig>(
       "builder.prompts.json",
       this.config.workdir
@@ -388,18 +389,49 @@ export class BuilderService {
             : sanitizedFailures,
         });
 
-      let res = await this.llm.generateJson({
-        runId: order.run_id,
-        stage: "implement_repair",
-        gatewayOverride: gateway,
-        modelOverride: implRoute.model,
-        schema: GeneratedWorkerCodeSchema,
-        systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
-        userPrompt: repairUserPrompt(),
-        timeoutMs: 60000,
-      });
+      const cleanRewritePrompt = () =>
+        JSON.stringify({
+          clean_slate_rewrite: true,
+          mold,
+          ...(tools
+            ? {
+                tools: tools.map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  inputSchema: t.inputSchema,
+                })),
+              }
+            : {}),
+          must_pass_failures_from_prior_version: sanitizedFailures,
+          instruction:
+            "Write a COMPLETE, clean-slate worker.mjs from scratch that implements ALL rules in mold.rules and satisfies every requirement in must_pass_failures_from_prior_version without repeating prior bugs.",
+        });
 
-      if (res.data.module_code.trim() === currentCode.trim()) {
+      let res = forceCleanRewrite
+        ? await this.llm.generateJson({
+            runId: order.run_id,
+            stage: "implement_repair",
+            gatewayOverride: gateway,
+            modelOverride: this.config.geminiFallbackModels?.[0] ?? implRoute.model,
+            schema: GeneratedWorkerCodeSchema,
+            systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
+            userPrompt: cleanRewritePrompt(),
+            timeoutMs: 60000,
+            temperature: 0.2,
+            preferAlternateModel: true,
+          })
+        : await this.llm.generateJson({
+            runId: order.run_id,
+            stage: "implement_repair",
+            gatewayOverride: gateway,
+            modelOverride: implRoute.model,
+            schema: GeneratedWorkerCodeSchema,
+            systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
+            userPrompt: repairUserPrompt(),
+            timeoutMs: 60000,
+          });
+
+      if (!forceCleanRewrite && res.data.module_code.trim() === currentCode.trim()) {
         log.warn("Examiner repair returned zero diff; retrying with alternate model and temperature", {
           product_id: order.product_id,
           version,
@@ -424,6 +456,30 @@ export class BuilderService {
           completion_tokens: res.completion_tokens + retryRes.completion_tokens,
           cost_usd: res.cost_usd + retryRes.cost_usd,
         };
+        if (res.data.module_code.trim() === currentCode.trim()) {
+          log.warn("Examiner alternate repair still returned zero diff; escalating to clean-slate rewrite", {
+            product_id: order.product_id,
+            version,
+          });
+          const rewriteRes = await this.llm.generateJson({
+            runId: order.run_id,
+            stage: "implement_repair",
+            gatewayOverride: gateway,
+            modelOverride: this.config.geminiFallbackModels?.[0] ?? implRoute.model,
+            schema: GeneratedWorkerCodeSchema,
+            systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
+            userPrompt: cleanRewritePrompt(),
+            timeoutMs: 60000,
+            temperature: 0.25,
+            preferAlternateModel: true,
+          });
+          res = {
+            ...rewriteRes,
+            prompt_tokens: res.prompt_tokens + rewriteRes.prompt_tokens,
+            completion_tokens: res.completion_tokens + rewriteRes.completion_tokens,
+            cost_usd: res.cost_usd + rewriteRes.cost_usd,
+          };
+        }
       }
 
       let nextCode = res.data.module_code;
@@ -663,9 +719,59 @@ export class BuilderService {
     if (/\bctx\.virtual_now\b/.test(code)) {
       defects.push("ctx.virtual_now is undefined; always read input.virtual_now.");
     }
+    if (/\bmold\s*\.\s*[a-zA-Z0-9_]+/.test(code)) {
+      defects.push(
+        "NEVER reference `mold.*` at runtime in worker.mjs (`mold` is not in scope and throws ReferenceError); inline literal constants directly (e.g. 30000, 'office-orders')."
+      );
+    }
     if (/\bctx\.extraction_system_prompt\b/.test(code)) {
       defects.push(
         "ctx.extraction_system_prompt is undefined; pass a literal JSON-schema prompt string directly to ctx.extractJson('ticket_extract', '...', text)."
+      );
+    }
+    if (/kitchen_get_cutoffs[^;\n]*\)\??\.(?:delivery_day_for_week|next_week|week)\b/.test(code)) {
+      defects.push(
+        "kitchen_get_cutoffs returns { tz, cutoffs: { tue, thu, sat } }, NOT delivery_day_for_week; read week from extraction?.week || input.payload?.week instead."
+      );
+    }
+    if (/helpdesk_search[\s\S]{0,120}\bquery\s*:\s*(?:ticket\.id\s*\|\|\s*)?(?:ticketId|ticket\.id)\b/.test(code)) {
+      defects.push(
+        "NEVER query helpdesk_search with the current ticketId (that only matches itself and never finds prior duplicate tickets); search by orderId || customerId (e.g. { query: String(orderId || customerId || '') })."
+      );
+    }
+    const schedBlock = code.match(/if\s*\(\s*[^)\n]*\.startsWith\(\s*['"]schedule\.['"]\s*\)\s*\)\s*\{[\s\S]{0,900}/);
+    if (schedBlock && /if\s*\(\s*input\.kind\s*===\s*['"]schedule\./.test(schedBlock[0])) {
+      const beforeTicketId = schedBlock[0].split(/payload\.ticket_id|\bticketId\b/)[0] ?? schedBlock[0];
+      const specificSchedCount = (beforeTicketId.match(/input\.kind\s*===\s*['"]schedule\./g) ?? []).length;
+      const handledReturnCount = (beforeTicketId.match(/return\s*\{\s*status\s*:\s*['"]handled['"]/g) ?? []).length;
+      if (handledReturnCount <= specificSchedCount) {
+        defects.push(
+          "Inside `if (input.kind.startsWith('schedule.'))`, ALWAYS add a default `return { status: 'handled', summary: 'Scheduled job completed' };` after any `if (input.kind === 'schedule.packing_report')` branch so other `schedule.*` kinds never fall through to `Missing ticket ID`!"
+        );
+      }
+    }
+    if (/\.split\(\s*['"]:['"]\s*\)\.map\(\s*Number\s*\)/.test(code)) {
+      defects.push(
+        "NEVER parse cutoff times with .split(':').map(Number) because strings like 'sun 18:00' produce NaN on 'sun 18'. Use /(\\d{1,2}):(\\d{2})/ regex instead and treat unparseable cutoffs as non-blocking."
+      );
+    }
+    const subCallIdx = code.indexOf("orders_get_subscription");
+    const firstIntentBranchIdx = Math.min(
+      ...[
+        code.indexOf("wantsSkip"),
+        code.indexOf("wantsSwap"),
+        code.indexOf("isMissingComplaint"),
+        code.indexOf("isSpoiledComplaint"),
+      ].filter((idx) => idx >= 0)
+    );
+    if (
+      subCallIdx >= 0 &&
+      Number.isFinite(firstIntentBranchIdx) &&
+      subCallIdx < firstIntentBranchIdx &&
+      !/try\s*\{[\s\S]{0,160}orders_get_subscription/.test(code)
+    ) {
+      defects.push(
+        "NEVER call orders_get_subscription unconditionally without try/catch before intent routing (hallucinated or non-subscription IDs throw not_found on refund/credit tickets). Guard with try { ... } catch {} or call only inside swap/skip branches."
       );
     }
     if (

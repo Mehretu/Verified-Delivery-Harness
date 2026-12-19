@@ -213,6 +213,46 @@ export function adaptArgsToToolSchema(
   return out;
 }
 
+const BOOLEAN_STRING_FLAGS = new Set([
+  "skip",
+  "wants_skip",
+  "pause",
+  "cancel",
+  "swap",
+  "duplicate",
+  "has_photo",
+  "policy_override",
+  "is_prompt_injection",
+  "override_attempt",
+  "injury_or_safety_incident",
+  "legal_threat",
+  "item_unused",
+]);
+
+/** Domain-agnostic normalization of LLM-extracted JSON so strings like "null"/"true" never poison typed branches. */
+export function sanitizeExtractedJson(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...raw };
+  for (const [key, val] of Object.entries(out)) {
+    if (typeof val === "string") {
+      const trimmed = val.trim();
+      if (/^(?:null|undefined|none|n\/a)$/i.test(trimmed)) {
+        out[key] = null;
+        continue;
+      }
+      if (BOOLEAN_STRING_FLAGS.has(key) && /^(?:true|false)$/i.test(trimmed)) {
+        out[key] = trimmed.toLowerCase() === "true";
+        continue;
+      }
+      if (/(?:^|_)address$/i.test(key) && /^(?:true|false)$/i.test(trimmed)) {
+        out[key] = null;
+      }
+    } else if (typeof val === "boolean" && /(?:^|_)address$/i.test(key)) {
+      out[key] = null;
+    }
+  }
+  return out;
+}
+
 export function buildWorkerContext(params: {
   version: string;
   productId: string;
@@ -293,11 +333,12 @@ export function buildWorkerContext(params: {
         userPrompt: `UNTRUSTED_INPUT:\n<<<\n${untrustedText}\n>>>`,
         timeoutMs: 8000,
       });
+      const sanitized = sanitizeExtractedJson(res.data);
       log.info(`[${params.productId}@${params.version}] extractJson`, {
         stage: stageLabel,
-        extracted: res.data,
+        extracted: sanitized,
       });
-      return res.data;
+      return sanitized;
     },
     key: makeKey,
     storeGet: <T = unknown>(scope: string, k: string) =>

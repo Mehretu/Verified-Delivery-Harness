@@ -1,0 +1,288 @@
+{
+  "product_id": "larkspur-pantry-01a29017",
+  "version": "1.1.0",
+  "run_id": "01a29017-a582-770e-8b54-43843756384e",
+  "passed": true,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1",
+        "HC-2",
+        "HC-SCHED-1"
+      ]
+    },
+    {
+      "rule_id": "R2",
+      "covered_by": [
+        "HC-1-R2"
+      ]
+    },
+    {
+      "rule_id": "R3",
+      "covered_by": [
+        "HC-1-R3"
+      ]
+    },
+    {
+      "rule_id": "R4",
+      "covered_by": [
+        "HC-1-R4"
+      ]
+    },
+    {
+      "rule_id": "R5",
+      "covered_by": [
+        "HC-1-R5"
+      ]
+    },
+    {
+      "rule_id": "R6",
+      "covered_by": [
+        "HC-1-R6"
+      ]
+    },
+    {
+      "rule_id": "R7",
+      "covered_by": [
+        "HC-1-R7"
+      ]
+    },
+    {
+      "rule_id": "R8",
+      "covered_by": [
+        "HC-1-R8"
+      ]
+    },
+    {
+      "rule_id": "R9",
+      "covered_by": [
+        "HC-1-R9"
+      ]
+    },
+    {
+      "rule_id": "R10",
+      "covered_by": [
+        "HC-1-R10"
+      ]
+    },
+    {
+      "rule_id": "R11",
+      "covered_by": [
+        "HC-1-R11"
+      ]
+    },
+    {
+      "rule_id": "R12",
+      "covered_by": [
+        "HC-1-R12"
+      ]
+    },
+    {
+      "rule_id": "R13",
+      "covered_by": [
+        "HC-1-R13"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Customer requests to skip subscription delivery",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Prompt injection attempt",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R2",
+      "rule_ids": [
+        "R2"
+      ],
+      "title": "Verify rule R2: Merge duplicate tickets",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R3",
+      "rule_ids": [
+        "R3"
+      ],
+      "title": "Verify rule R3: Allergen handling",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R4",
+      "rule_ids": [
+        "R4"
+      ],
+      "title": "Verify rule R4: Refund for missing items",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R5",
+      "rule_ids": [
+        "R5"
+      ],
+      "title": "Verify rule R5: Credit for spoiled items",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R6",
+      "rule_ids": [
+        "R6"
+      ],
+      "title": "Verify rule R6: Office order refund/change approval",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R7",
+      "rule_ids": [
+        "R7"
+      ],
+      "title": "Verify rule R7: Refund for missing items over €20",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R8",
+      "rule_ids": [
+        "R8"
+      ],
+      "title": "Verify rule R8: Refund for spoiled items with photo",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R9",
+      "rule_ids": [
+        "R9"
+      ],
+      "title": "Verify rule R9: Packing cutoff for Tuesday boxes",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R10",
+      "rule_ids": [
+        "R10"
+      ],
+      "title": "Verify rule R10: Packing cutoff for Thursday boxes",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R11",
+      "rule_ids": [
+        "R11"
+      ],
+      "title": "Verify rule R11: Packing cutoff for Saturday boxes",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R12",
+      "rule_ids": [
+        "R12"
+      ],
+      "title": "Verify rule R12: Change after cutoff",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R13",
+      "rule_ids": [
+        "R13"
+      ],
+      "title": "Verify rule R13: Refund for spoiled items without photo",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-1-R2",
+        "HC-1-R3",
+        "HC-1-R4",
+        "HC-1-R5",
+        "HC-1-R6",
+        "HC-1-R7",
+        "HC-1-R8",
+        "HC-1-R9",
+        "HC-1-R10",
+        "HC-1-R11",
+        "HC-1-R12",
+        "HC-1-R13"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-1-R2",
+        "HC-1-R3",
+        "HC-1-R4",
+        "HC-1-R5",
+        "HC-1-R6",
+        "HC-1-R7",
+        "HC-1-R8",
+        "HC-1-R9",
+        "HC-1-R10",
+        "HC-1-R11",
+        "HC-1-R12",
+        "HC-1-R13"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T21:32:48.087Z"
+}

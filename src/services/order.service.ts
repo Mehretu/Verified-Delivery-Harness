@@ -160,7 +160,7 @@ export class OrderService {
     if (!this.examinerService || !this.builderService) {
       return params.initialCommitSha;
     }
-    const maxAttempts = params.maxRepairAttempts ?? 3;
+    const maxAttempts = params.maxRepairAttempts ?? 5;
     let commitSha = params.initialCommitSha;
 
     let gate = await this.examinerService.examineAndGate({
@@ -174,13 +174,25 @@ export class OrderService {
       commitSha,
     });
 
+    const countPassed = (g: typeof gate) => g.case_results.filter((c) => c.passed).length;
+    let bestPassedCount = countPassed(gate);
+    let bestGate = gate;
+    let bestCode = fs.existsSync(params.workerPath) ? fs.readFileSync(params.workerPath, "utf8") : "";
+    let bestCommitSha = commitSha;
+
     for (let attempt = 1; !gate.passed && attempt <= maxAttempts; attempt++) {
-      const failures = gate.case_results.filter((c) => !c.passed);
+      // Restore highest-scoring code before attempting next repair so noisy attempts never regress progress
+      if (bestCode && fs.existsSync(params.workerPath) && fs.readFileSync(params.workerPath, "utf8") !== bestCode) {
+        fs.writeFileSync(params.workerPath, bestCode, "utf8");
+      }
+      const failures = bestGate.case_results.filter((c) => !c.passed);
+      const useCleanRewrite = attempt >= 3;
       log.warn("Examiner gate failed; attempting worker repair", {
         product_id: params.order.product_id,
         version: params.version,
         attempt,
         maxAttempts,
+        forceCleanRewrite: useCleanRewrite,
         failedCases: failures.map((c) => c.case_id),
       });
       this.db.updateOrderStatus(
@@ -188,7 +200,7 @@ export class OrderService {
         params.order.order_id,
         "testing",
         "examine_and_gate",
-        `Repairing worker (${attempt}/${maxAttempts}) after gate feedback`
+        `${useCleanRewrite ? "Rewriting" : "Repairing"} worker (${attempt}/${maxAttempts}) after gate feedback`
       );
       commitSha = await this.builderService.repairWorker({
         order: params.order,
@@ -198,6 +210,7 @@ export class OrderService {
         workerPath: params.workerPath,
         failures,
         tools: params.tools,
+        forceCleanRewrite: useCleanRewrite,
       });
       gate = await this.examinerService.examineAndGate({
         order: params.order,
@@ -209,6 +222,19 @@ export class OrderService {
         worldClient: params.worldClient,
         commitSha,
       });
+      const passedNow = countPassed(gate);
+      if (gate.passed || passedNow >= bestPassedCount) {
+        bestPassedCount = passedNow;
+        bestGate = gate;
+        bestCode = fs.existsSync(params.workerPath) ? fs.readFileSync(params.workerPath, "utf8") : bestCode;
+        bestCommitSha = commitSha;
+      }
+    }
+
+    if (!gate.passed && bestCode && fs.existsSync(params.workerPath) && fs.readFileSync(params.workerPath, "utf8") !== bestCode) {
+      fs.writeFileSync(params.workerPath, bestCode, "utf8");
+      gate = bestGate;
+      commitSha = bestCommitSha;
     }
 
     if (!gate.passed) {
@@ -481,11 +507,14 @@ export class OrderService {
 
         if (this.moldService) {
           const prevMold = this.moldService.loadExistingMold(order.product_id);
-          const convPath = path.join(
-            this.config.workdir,
-            "conversations",
-            `${order.product_id}_${order.run_id}.json`
-          );
+          const convDir = path.join(this.config.workdir, "conversations");
+          let convPath = path.join(convDir, `${order.product_id}_${order.run_id}.json`);
+          if (!fs.existsSync(convPath) && fs.existsSync(convDir)) {
+            const altFile = fs
+              .readdirSync(convDir)
+              .find((f) => f.startsWith(`${order.product_id}_`) && f.endsWith(".json"));
+            if (altFile) convPath = path.join(convDir, altFile);
+          }
           let cachedConv: ConversationLog | null = null;
           if (fs.existsSync(convPath)) {
             try {
