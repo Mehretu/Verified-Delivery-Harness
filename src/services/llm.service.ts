@@ -139,10 +139,20 @@ export class LlmService {
         params
       );
     }
-
+    const openrouterUrl = (this.config.openrouterUrl || "https://openrouter.ai/api/v1").trim();
     const openrouterKey = (this.config.openrouterApiKey || "").trim();
-    const openrouterPrimary = this.config.openrouterModel || "google/gemini-2.5-flash-lite";
-    const openrouterFallbacks = this.config.openrouterFallbackModels ?? ["openai/gpt-4o-mini"];
+    const isHeavyJsonStage =
+      params.stage === "implement" ||
+      params.stage === "implement_repair" ||
+      params.stage === "examine_and_gate";
+    const configuredPrimary = this.config.openrouterModel || "google/gemini-2.5-flash-lite";
+    const configuredFallbacks = this.config.openrouterFallbackModels ?? ["openai/gpt-4o-mini"];
+    const openrouterPrimary = isHeavyJsonStage
+      ? configuredFallbacks.find((m) => m.includes("gpt-4o")) || "openai/gpt-4o-mini"
+      : configuredPrimary;
+    const openrouterFallbacks = Array.from(
+      new Set([configuredPrimary, ...configuredFallbacks].filter((m) => m !== openrouterPrimary))
+    );
 
     if (openrouterKey && this.config.preferFreeGemini && this.config.geminiApiKeys.length > 0) {
       try {
@@ -152,7 +162,7 @@ export class LlmService {
           error: err instanceof Error ? err.message : String(err),
         });
         return await this.callOpenAICompatible(
-          "https://openrouter.ai/api/v1",
+          openrouterUrl,
           openrouterKey,
           openrouterPrimary,
           params,
@@ -163,7 +173,7 @@ export class LlmService {
 
     if (openrouterKey) {
       return await this.callOpenAICompatible(
-        "https://openrouter.ai/api/v1",
+        openrouterUrl,
         openrouterKey,
         openrouterPrimary,
         params,
@@ -363,7 +373,7 @@ export class LlmService {
             body: JSON.stringify({
               model: candidateModel,
               temperature: 0,
-              max_tokens: 4096,
+              max_tokens: 8192,
               response_format: { type: "json_object" },
               ...(isOpenRouter ? { usage: { include: true } } : {}),
               messages: [
@@ -371,7 +381,7 @@ export class LlmService {
                 { role: "user", content: params.userPrompt },
               ],
             }),
-            signal: AbortSignal.timeout(params.timeoutMs ?? 45000),
+            signal: AbortSignal.timeout(params.timeoutMs ?? 60000),
           });
 
           if (res.status === 429 || res.status >= 500) {
@@ -405,9 +415,6 @@ export class LlmService {
             };
           };
 
-          const rawText = body.choices?.[0]?.message?.content ?? "";
-          const validated = params.schema.parse(JSON.parse(this.extractJsonBlock(rawText)));
-
           const promptTokens = body.usage?.prompt_tokens ?? 0;
           const completionTokens = body.usage?.completion_tokens ?? 0;
           const costUsd =
@@ -415,14 +422,20 @@ export class LlmService {
             body.usage?.cost_usd ??
             (promptTokens * 0.15 + completionTokens * 0.6) / 1_000_000;
 
-          this.db.recordLlmUsage({
-            run_id: params.runId,
-            stage: params.stage,
-            model: candidateModel,
-            prompt_tokens: promptTokens,
-            completion_tokens: completionTokens,
-            cost_usd: costUsd,
-          });
+          // Record billed API usage before schema/JSON parsing so failed parse attempts still count toward budget
+          if (promptTokens > 0 || completionTokens > 0 || costUsd > 0) {
+            this.db.recordLlmUsage({
+              run_id: params.runId,
+              stage: params.stage,
+              model: candidateModel,
+              prompt_tokens: promptTokens,
+              completion_tokens: completionTokens,
+              cost_usd: costUsd,
+            });
+          }
+
+          const rawText = body.choices?.[0]?.message?.content ?? "";
+          const validated = params.schema.parse(JSON.parse(this.extractJsonBlock(rawText)));
 
           return {
             data: validated,

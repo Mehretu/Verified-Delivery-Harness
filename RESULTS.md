@@ -6,14 +6,14 @@
 
 | Stage | Runs | Total Time (s) | Avg Time (s) | Prompt Tokens | Completion Tokens | Cost (USD) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `discover` | 11 | 731.519 | 66.502 | 50992 | 1986 | $0.000000 |
-| `deploy` | 10 | 52.524 | 5.252 | 0 | 0 | $0.000000 |
+| `discover` | 13 | 790.810 | 60.832 | 56115 | 2422 | $0.000481 |
+| `deploy` | 11 | 66.388 | 6.035 | 0 | 0 | $0.000000 |
 | `change_over` | 9 | 21.003 | 2.334 | 0 | 0 | $0.000000 |
-| `mold` | 3 | 6.648 | 2.216 | 10169 | 1630 | $0.000000 |
-| `plan` | 3 | 5.824 | 1.941 | 6343 | 777 | $0.000000 |
-| `implement` | 3 | 8.416 | 2.805 | 12795 | 2036 | $0.000000 |
-| `examine_and_gate` | 4 | 26.360 | 6.590 | 12176 | 4114 | $0.000000 |
-| `implement_repair` | 2 | 6.527 | 3.263 | 7120 | 1665 | $0.000000 |
+| `mold` | 5 | 12.384 | 2.477 | 18257 | 3377 | $0.001006 |
+| `plan` | 5 | 9.957 | 1.991 | 14338 | 1486 | $0.000615 |
+| `implement` | 5 | 33.103 | 6.621 | 23111 | 3794 | $0.001417 |
+| `examine_and_gate` | 7 | 132.835 | 18.976 | 23785 | 7583 | $0.002646 |
+| `implement_repair` | 3 | 18.229 | 6.076 | 14287 | 5656 | $0.002313 |
 
 ## Change-Over Summary
 
@@ -42,7 +42,9 @@
 | `deliveries/01a27f41-439a-76ad-bd2b-9de981848fb7.jsonl` | 3 | 3 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
 | `deliveries/01a27f46-6f7b-738b-ae84-c3eb6f0416bc.jsonl` | 47 | 42 | 5 | 0 | 12585.3 | 1.0.0, 1.1.0 |
 | `deliveries/01a28852-d37f-7430-9150-c72790a450e3.jsonl` | 3 | 3 | 0 | 0 | 2651.0 | 1.0.0 |
+| `deliveries/01a28d18-e0bd-74a6-b5ac-c9da5dc290df.jsonl` | 3 | 3 | 0 | 0 | 14672.3 | 1.0.0 |
 | `deliveries/check-run_id.jsonl` | 2 | 2 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
+| `deliveries/unknown.jsonl` | 1 | 1 | 0 | 0 | 4.0 | 1.0.0 |
 
 ## Examiner Gate & Mutation Proof Records
 
@@ -51,6 +53,8 @@
 | `ledger/gates/contract-check-shop-01a28852_1.0.0.json` | `contract-check-shop-01a28852` | `1.0.0` | PASS | ok | 2/2 |
 | `ledger/gates/contract-check-shop-01a28852_1.1.0.json` | `contract-check-shop-01a28852` | `1.1.0` | FAIL | ok | 2/2 |
 | `ledger/gates/contract-check-shop-01a2887b_1.0.0.json` | `contract-check-shop-01a2887b` | `1.0.0` | FAIL | ok | 2/2 |
+| `ledger/gates/contract-check-shop-01a28d18_1.0.0.json` | `contract-check-shop-01a28d18` | `1.0.0` | PASS | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28d2a_1.0.0.json` | `larkspur-pantry-01a28d2a` | `1.0.0` | FAIL | ok | 2/2 |
 
 ## Model Usage Breakdown (`data/harness.db` -> `llm_usage`)
 
@@ -80,6 +84,18 @@
 | `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `implement_repair` | `gemini-3.1-flash-lite` | 1 | 5154 | 1002 | $0.000000 |
 | `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `mold` | `gemini-3.1-flash-lite` | 1 | 3236 | 584 | $0.000000 |
 | `01a2887b-5ebc-77db-9018-e6ca6d18f019` | `plan` | `gemini-3.1-flash-lite` | 1 | 3224 | 394 | $0.000000 |
+| `01a28d18-e0bd-74a6-b5ac-c9da5dc290df` | `discover` | `gemini-3.5-flash-lite` | 2 | 1882 | 44 | $0.000000 |
+| `01a28d18-e0bd-74a6-b5ac-c9da5dc290df` | `examine_and_gate` | `gemini-3.5-flash-lite` | 1 | 3057 | 669 | $0.000000 |
+| `01a28d18-e0bd-74a6-b5ac-c9da5dc290df` | `implement` | `gemini-3.1-flash-lite` | 1 | 4516 | 846 | $0.000000 |
+| `01a28d18-e0bd-74a6-b5ac-c9da5dc290df` | `mold` | `gemini-3.1-flash-lite` | 1 | 3236 | 444 | $0.000000 |
+| `01a28d18-e0bd-74a6-b5ac-c9da5dc290df` | `plan` | `gemini-3.1-flash-lite` | 1 | 3122 | 389 | $0.000000 |
+| `01a28d18-e0bd-74a6-b5ac-c9da5dc290df` | `policy_check` | `gemini-3.5-flash-lite` | 2 | 100 | 93 | $0.000000 |
+| `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `discover` | `google/gemini-2.5-flash-lite` | 2 | 3241 | 392 | $0.000481 |
+| `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `examine_and_gate` | `openai/gpt-4o-mini` | 2 | 8552 | 2800 | $0.002646 |
+| `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `implement` | `openai/gpt-4o-mini` | 1 | 5800 | 912 | $0.001417 |
+| `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `implement_repair` | `google/gemini-2.5-flash-lite` | 1 | 7167 | 3991 | $0.002313 |
+| `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `mold` | `google/gemini-2.5-flash-lite` | 1 | 4852 | 1303 | $0.001006 |
+| `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 4873 | 320 | $0.000615 |
 
 ## Recorded Routing Decisions & Reasons (`config/routing.json`)
 

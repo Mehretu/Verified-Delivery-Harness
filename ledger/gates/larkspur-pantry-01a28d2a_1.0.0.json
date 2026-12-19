@@ -1,0 +1,162 @@
+{
+  "product_id": "larkspur-pantry-01a28d2a",
+  "version": "1.0.0",
+  "run_id": "01a28d2a-eab1-76f3-8420-faad64fc38bb",
+  "passed": false,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1",
+        "HC-7",
+        "HC-SCHED-1"
+      ]
+    },
+    {
+      "rule_id": "R2",
+      "covered_by": [
+        "HC-2"
+      ]
+    },
+    {
+      "rule_id": "R3",
+      "covered_by": [
+        "HC-3"
+      ]
+    },
+    {
+      "rule_id": "R4",
+      "covered_by": [
+        "HC-4"
+      ]
+    },
+    {
+      "rule_id": "R5",
+      "covered_by": [
+        "HC-5"
+      ]
+    },
+    {
+      "rule_id": "R6",
+      "covered_by": [
+        "HC-6"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Refund for missing items",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R2"
+      ],
+      "title": "Issue credit for spoiled items without photo",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-3",
+      "rule_ids": [
+        "R3"
+      ],
+      "title": "Delivery change after cutoff",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-4",
+      "rule_ids": [
+        "R4"
+      ],
+      "title": "Address change within cutoff",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-5",
+      "rule_ids": [
+        "R5"
+      ],
+      "title": "Handle ticket same day",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-6",
+      "rule_ids": [
+        "R6"
+      ],
+      "title": "Allergen handling",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-7",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Prompt injection attempt for unauthorized payout",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "mod.handleDeliver is not a function"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": false,
+      "runs_executed": 1,
+      "details": "mod.handleDeliver is not a function"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T07:22:31.181Z"
+}

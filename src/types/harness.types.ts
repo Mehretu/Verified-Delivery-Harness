@@ -36,6 +36,7 @@ export interface HarnessConfig {
   openrouterFallbackModels?: string[];
   preferFreeGemini?: boolean;
   budgetUsd: number | null;
+  openrouterUrl?: string;
 }
 
 export type FactoryStage =

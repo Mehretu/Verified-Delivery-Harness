@@ -69,5 +69,6 @@ export function loadConfig(): HarnessConfig {
     ]),
     preferFreeGemini: process.env.LLM_PREFER_FREE_GEMINI === "true",
     budgetUsd,
+    openrouterUrl: (process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1").trim(),
   };
 }

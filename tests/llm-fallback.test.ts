@@ -79,7 +79,7 @@ describe("LlmService Gemini model fallback", () => {
     db.close();
   });
 
-  it("routes OpenRouter with max_tokens=4096, tracks exact usage.cost, and enforces budgetUsd", async () => {
+  it("routes OpenRouter with max_tokens=8192, tracks exact usage.cost, and enforces budgetUsd", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "llm-or-"));
     cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -118,7 +118,7 @@ describe("LlmService Gemini model fallback", () => {
         max_tokens?: number;
         usage?: { include?: boolean };
       };
-      expect(payload.max_tokens).toBe(4096);
+      expect(payload.max_tokens).toBe(8192);
       expect(payload.usage?.include).toBe(true);
       seenModels.push(String(payload.model));
 
@@ -137,7 +137,7 @@ describe("LlmService Gemini model fallback", () => {
     const llm = new LlmService(config, db);
     const out = await llm.generateJson({
       runId: "run-or-1",
-      stage: "implement",
+      stage: "mold",
       systemPrompt: "sys",
       userPrompt: "usr",
       schema: z.object({ ok: z.boolean() }),

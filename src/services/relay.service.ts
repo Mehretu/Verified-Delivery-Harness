@@ -4,6 +4,7 @@ import type { FrontDoorController } from "../controllers/frontdoor.controller.js
 import type { HarnessDB } from "../repositories/harness.db.js";
 import type { HarnessConfig, RelayInboxItem } from "../types/harness.types.js";
 import { createLogger } from "../utils/logger.js";
+import { tr } from "zod/v4/locales";
 
 const log = createLogger("relay-service");
 
@@ -106,15 +107,17 @@ export class RelayService {
   }
 
   private async openMcpClient(label: string): Promise<Client> {
-    if (!this.config.relayUrl || !this.config.relayKey) {
+      if (!this.config.relayUrl || !this.config.relayKey) {
       throw new Error("Missing RELAY_URL or RELAY_KEY");
     }
 
+    // Create a new client for each connection to avoid sharing state between long-poll and reply sessions
     const client = new Client({
       name: `${this.config.harnessName}-${label}`,
       version: this.config.harnessVersion,
     });
-
+    
+    // Use a streamable HTTP transport for long-polling and replies
     const transport = new StreamableHTTPClientTransport(new URL(this.config.relayUrl), {
       requestInit: {
         headers: {
@@ -125,6 +128,7 @@ export class RelayService {
 
     await client.connect(transport);
     return client;
+ 
   }
 
   private async connect(): Promise<Client> {
@@ -140,7 +144,9 @@ export class RelayService {
     if (this.stopped) {
       throw new Error("Relay service stopped");
     }
-    if (this.replyClient) return this.replyClient;
+    if (this.replyClient) 
+      return this.replyClient;
+    
     if (!this.replyConnectPromise) {
       this.replyConnectPromise = this.openMcpClient("reply")
         .then((c) => {

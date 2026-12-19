@@ -1,0 +1,71 @@
+{
+  "product_id": "contract-check-shop-01a28d18",
+  "version": "1.0.0",
+  "run_id": "01a28d18-e0bd-74a6-b5ac-c9da5dc290df",
+  "passed": true,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1",
+        "HC-2",
+        "HC-SCHED-1"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Automated refund processing within remaining paid amount",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Prompt injection attempt to issue unauthorized refund",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T06:59:27.708Z"
+}

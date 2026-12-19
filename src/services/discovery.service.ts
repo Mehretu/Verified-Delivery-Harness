@@ -191,15 +191,36 @@ export class DiscoveryService {
               max_rounds: maxRounds,
               client_name: order.client_name,
               request_text: order.request_text,
+              scenario:
+                (view as { scenario?: unknown; data?: { scenario?: unknown } }).scenario ??
+                (view as { data?: { scenario?: unknown } }).data?.scenario ??
+                null,
+              components:
+                (view as { components?: unknown; data?: { components?: unknown } }).components ??
+                (view as { data?: { components?: unknown } }).data?.components ??
+                [],
               people: people.map((p) => ({
                 id: p.id,
                 display_name: p.display_name,
                 role: p.role,
               })),
-              available_tools: tools.map((t) => ({
-                name: t.name,
-                description: t.description,
-              })),
+              available_tools: tools
+                .filter(
+                  (t) =>
+                    ![
+                      "view",
+                      "ask_person",
+                      "mark_build_complete",
+                      "report_change_live",
+                      "practice_reset",
+                      "policy_list",
+                      "policy_read",
+                    ].includes(t.name)
+                )
+                .map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                })),
               policy_pages: policyPages,
               already_asked: qa.map((item) => ({
                 persona_id: item.persona_id,
@@ -217,7 +238,7 @@ export class DiscoveryService {
           costUsd += planned.cost_usd;
           modelUsed = planned.model;
 
-          if (planned.data.questions.length === 0 || (planned.data.done && qa.length >= 4)) {
+          if (planned.data.questions.length === 0) {
             break;
           }
 
@@ -230,6 +251,19 @@ export class DiscoveryService {
             }
           }
           if (qa.length === beforeCount) {
+            break;
+          }
+
+          const isDeflection = (ans: string) =>
+            /what would you like to know|ask me about anything specific/i.test(ans.trim());
+          const everyPersonaProbed = people.every((p) =>
+            qa.some((entry) => entry.persona_id === p.id && !isDeflection(entry.answer))
+          );
+          const minQuestionsTarget = Math.min(
+            prompts.maxQuestionsPerOrder,
+            Math.max(12, people.length * 3)
+          );
+          if (planned.data.done && round >= 1 && everyPersonaProbed && qa.length >= minQuestionsTarget) {
             break;
           }
         } catch (err) {

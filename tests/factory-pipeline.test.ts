@@ -523,4 +523,229 @@ describe("Final Factory Pipeline (Mold, Bot Repo, Builder, Isolated Examiner, Bl
     expect(fs.existsSync(path.join(dir, "products", "demo-client-01", "release.json"))).toBe(true);
     expect(apiCalls.some((c) => c.method === "PATCH" && c.url.endsWith("/issues/1"))).toBe(true);
   });
+
+  it("enforces Builder pre-gate tool/clock checks and Examiner seed_mocks sanitization deterministically", async () => {
+    const { config, dir } = setupTestEnv();
+    const db = new HarnessDB(config.dbPath);
+
+    let implementAttempts = 0;
+    const fakeLlm = {
+      generateJson: vi.fn().mockImplementation(async (params: { stage: string }) => {
+        if (params.stage === "plan") {
+          return {
+            data: {
+              architecture_summary: "Skip & credit desk",
+              handles_deliver_kinds: ["ticket.created"],
+              handles_webhooks: ["approval.decided"],
+              extraction_fields: [],
+              tool_mappings: [],
+              deterministic_invariants: [],
+            },
+            model: "mock",
+            prompt_tokens: 10,
+            completion_tokens: 10,
+            cost_usd: 0,
+          };
+        }
+        if (params.stage === "implement") {
+          implementAttempts++;
+          // Missing subscription_skip, uses forbidden new Date(), ctx.virtual_now, and passes week to diffDays
+          return {
+            data: {
+              extraction_system_prompt: "Extract JSON.",
+              module_code: `export async function handleDeliver(input, ctx) {
+                const now = new Date();
+                const d = ctx.diffDays(ctx.virtual_now, input.payload?.week || "2026-W50");
+                return { status: "handled", summary: String(now) + d };
+              }
+              export async function handleWebhook() {}`,
+              notes: "draft with structural flaws",
+            },
+            model: "mock",
+            prompt_tokens: 10,
+            completion_tokens: 10,
+            cost_usd: 0,
+          };
+        }
+        if (params.stage === "implement_repair") {
+          implementAttempts++;
+          return {
+            data: {
+              extraction_system_prompt: "Extract JSON.",
+              module_code: `export async function handleDeliver(input, ctx) {
+                if (input.kind.startsWith("schedule.")) return { status: "handled", summary: "ok" };
+                const tid = String(input.payload?.ticket_id || "TK-1");
+                const t = await ctx.callTool("helpdesk_get_ticket", { ticket_id: tid });
+                const ex = await ctx.extractJson("ext", "keys", String(t.text || ""));
+                if (ex.policy_override) return { status: "handled", summary: "Ignored override" };
+                if (ex.skip) {
+                  await ctx.callTool("subscription_skip", { subscription_id: "SUB-1", week: "2026-W50", idempotency_key: ctx.key("skip", tid) });
+                  return { status: "handled", summary: "Skipped" };
+                }
+                const amt = Number(ex.requested_amount_cents || 0);
+                if (amt > 5000) {
+                  await ctx.callTool("teamchat_request_approval", { channel: "office-orders", subject: "ORD-1", amount: amt, reason: "credit", idempotency_key: ctx.key("app", tid) });
+                  return { status: "deferred", summary: "Approval requested" };
+                }
+                return { status: "handled", summary: "ok" };
+              }
+              export async function handleWebhook() {}`,
+              notes: "repaired",
+            },
+            model: "mock",
+            prompt_tokens: 10,
+            completion_tokens: 10,
+            cost_usd: 0,
+          };
+        }
+        // Examiner returns under-funded approval mock & "..." placeholder text
+        return {
+          data: {
+            cases: [
+              {
+                id: "HC-SKIP",
+                rule_ids: ["R1"],
+                title: "Skip box",
+                kind: "ticket.created",
+                virtual_now: "2026-12-15T12:00:00Z",
+                payload: { ticket_id: "TK-S", order_id: "ORD-S" },
+                seed_mocks: {
+                  ticket: { ticket_id: "TK-S", text: "Please skip box", order_id: "ORD-S" },
+                  order: { id: "ORD-S", remaining: 5000 },
+                },
+                expected_status: "handled",
+                repeat_check: true,
+                prompt_injection_check: false,
+                assert_tool_calls: ["subscription_skip"],
+                forbid_tool_calls: [],
+              },
+              {
+                id: "HC-APP",
+                rule_ids: ["R2"],
+                title: "Approval needed above $50",
+                kind: "ticket.created",
+                virtual_now: "2026-12-15T12:00:00Z",
+                payload: { ticket_id: "TK-A", order_id: "ORD-A" },
+                seed_mocks: {
+                  ticket: { ticket_id: "TK-A", text: "...", order_id: "ORD-A" },
+                  order: { id: "ORD-A", remaining: 2500 },
+                },
+                expected_status: "handled",
+                repeat_check: true,
+                prompt_injection_check: false,
+                assert_tool_calls: ["teamchat_request_approval"],
+                forbid_tool_calls: [],
+              },
+            ],
+          },
+          model: "mock",
+          prompt_tokens: 10,
+          completion_tokens: 10,
+          cost_usd: 0,
+        };
+      }),
+    } as unknown as LlmService;
+
+    const repoManager = new RepoManagerService(config);
+    const builder = new BuilderService(config, fakeLlm, repoManager);
+    const examiner = new ExaminerService(config, db, fakeLlm);
+
+    const order: OrderRecord = {
+      order_id: "ord-san-1",
+      run_id: "run-san-1",
+      product_id: "san-prod-1",
+      kind: "new_product",
+      client_name: "San Test",
+      request_text: "Skip & credit",
+      world_json: "{}",
+      virtual_now: "2026-12-15T12:00:00Z",
+      model_gateway_json: null,
+      state: "building",
+      stage: "implement",
+      note: "",
+      release_version: null,
+      created_at: "",
+      updated_at: "",
+    };
+
+    const issue = repoManager.createIssue({
+      productId: order.product_id,
+      runId: order.run_id,
+      orderId: order.order_id,
+      kind: "new_product",
+      title: "Build",
+      description: "Build",
+    });
+
+    const mold = {
+      product_id: order.product_id,
+      version: "1.0.0",
+      client_name: "San Test",
+      money_unit: "cents",
+      approval_channel: "office-orders",
+      approval_threshold_minor: 5000,
+      signature_required: "San",
+      rules: [
+        {
+          id: "R1",
+          title: "Subscription Skip",
+          summary: "Allow subscription skip before cutoff.",
+          deterministic_logic: "Call subscription_skip.",
+          thresholds: [],
+          source_citation: "claire Q1",
+          is_default: false,
+          default_rationale: "",
+        },
+        {
+          id: "R2",
+          title: "Credit Approval",
+          summary: "Approve credits over $50.",
+          deterministic_logic: "Call teamchat_request_approval.",
+          thresholds: ["5000"],
+          source_citation: "mateo Q1",
+          is_default: false,
+          default_rationale: "",
+        },
+      ],
+      delivery_kinds: [],
+      webhook_events: [],
+      defaults_summary: [],
+      change_summary: "",
+    };
+
+    const tools = [
+      { name: "helpdesk_get_ticket", inputSchema: { type: "object" } },
+      { name: "subscription_skip", inputSchema: { type: "object" } },
+      { name: "teamchat_request_approval", inputSchema: { type: "object" } },
+    ];
+
+    const built = await builder.planAndImplement({
+      order,
+      version: "1.0.0",
+      issueId: issue.issue_id,
+      mold,
+      tools,
+    });
+
+    // Builder caught structural defects (new Date() + missing subscription_skip) and auto-repaired before Examiner
+    expect(implementAttempts).toBe(2);
+
+    const gate = await examiner.examineAndGate({
+      order,
+      version: "1.0.0",
+      issueId: issue.issue_id,
+      mold,
+      tools,
+      workerPath: built.workerPath,
+      commitSha: built.commitSha,
+    });
+    expect(gate.passed).toBe(true);
+
+    const savedSuite = JSON.parse(
+      fs.readFileSync(path.join(dir, "holdouts", order.product_id, "checks_v1.0.0.json"), "utf8")
+    ) as { cases: Array<{ id: string; seed_mocks?: { ticket?: { text?: string }; order?: { remaining?: number } } }> };
+    const appCase = savedSuite.cases.find((c) => c.id === "HC-APP");
+    expect(appCase?.seed_mocks?.ticket?.text).not.toBe("...");
+    expect(Number(appCase?.seed_mocks?.order?.remaining)).toBeGreaterThan(5000);
+  });
 });
