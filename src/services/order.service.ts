@@ -145,6 +145,109 @@ export class OrderService {
     };
   }
 
+  private async gateWithRepairLoop(params: {
+    order: OrderRecord;
+    version: string;
+    issueId: string;
+    mold: import("../types/factory.types.js").MoldSpec;
+    tools: import("../types/world.types.js").WorldToolDefinition[];
+    workerPath: string;
+    worldClient: WorldClient;
+    initialCommitSha: string;
+    label: string;
+    maxRepairAttempts?: number;
+  }): Promise<string> {
+    if (!this.examinerService || !this.builderService) {
+      return params.initialCommitSha;
+    }
+    const maxAttempts = params.maxRepairAttempts ?? 5;
+    let commitSha = params.initialCommitSha;
+
+    let gate = await this.examinerService.examineAndGate({
+      order: params.order,
+      version: params.version,
+      issueId: params.issueId,
+      mold: params.mold,
+      tools: params.tools,
+      workerPath: params.workerPath,
+      worldClient: params.worldClient,
+      commitSha,
+    });
+
+    const countPassed = (g: typeof gate) => g.case_results.filter((c) => c.passed).length;
+    let bestPassedCount = countPassed(gate);
+    let bestGate = gate;
+    let bestCode = fs.existsSync(params.workerPath) ? fs.readFileSync(params.workerPath, "utf8") : "";
+    let bestCommitSha = commitSha;
+
+    for (let attempt = 1; !gate.passed && attempt <= maxAttempts; attempt++) {
+      // Restore highest-scoring code before attempting next repair so noisy attempts never regress progress
+      if (bestCode && fs.existsSync(params.workerPath) && fs.readFileSync(params.workerPath, "utf8") !== bestCode) {
+        fs.writeFileSync(params.workerPath, bestCode, "utf8");
+      }
+      const failures = bestGate.case_results.filter((c) => !c.passed);
+      const useCleanRewrite = attempt >= 3;
+      log.warn("Examiner gate failed; attempting worker repair", {
+        product_id: params.order.product_id,
+        version: params.version,
+        attempt,
+        maxAttempts,
+        forceCleanRewrite: useCleanRewrite,
+        failedCases: failures.map((c) => c.case_id),
+      });
+      this.db.updateOrderStatus(
+        params.order.run_id,
+        params.order.order_id,
+        "testing",
+        "examine_and_gate",
+        `${useCleanRewrite ? "Rewriting" : "Repairing"} worker (${attempt}/${maxAttempts}) after gate feedback`
+      );
+      commitSha = await this.builderService.repairWorker({
+        order: params.order,
+        version: params.version,
+        issueId: params.issueId,
+        mold: params.mold,
+        workerPath: params.workerPath,
+        failures,
+        tools: params.tools,
+        forceCleanRewrite: useCleanRewrite,
+      });
+      gate = await this.examinerService.examineAndGate({
+        order: params.order,
+        version: params.version,
+        issueId: params.issueId,
+        mold: params.mold,
+        tools: params.tools,
+        workerPath: params.workerPath,
+        worldClient: params.worldClient,
+        commitSha,
+      });
+      const passedNow = countPassed(gate);
+      if (gate.passed || passedNow >= bestPassedCount) {
+        bestPassedCount = passedNow;
+        bestGate = gate;
+        bestCode = fs.existsSync(params.workerPath) ? fs.readFileSync(params.workerPath, "utf8") : bestCode;
+        bestCommitSha = commitSha;
+      }
+    }
+
+    if (!gate.passed && bestCode && fs.existsSync(params.workerPath) && fs.readFileSync(params.workerPath, "utf8") !== bestCode) {
+      fs.writeFileSync(params.workerPath, bestCode, "utf8");
+      gate = bestGate;
+      commitSha = bestCommitSha;
+    }
+
+    if (!gate.passed) {
+      throw new Error(
+        `Examiner practice gate blocked ${params.label} v${params.version}: ${gate.case_results
+          .filter((c) => !c.passed)
+          .map((c) => `${c.case_id}(${c.details})`)
+          .join("; ")}`
+      );
+    }
+    return commitSha;
+  }
+
   async processOrderJob(order: OrderRecord): Promise<void> {
     const world = JSON.parse(order.world_json) as WorldConfig;
 
@@ -260,7 +363,7 @@ export class OrderService {
               "examine_and_gate",
               "Running isolated Examiner holdouts and mutation checks against practice copy"
             );
-            let gate = await this.examinerService.examineAndGate({
+            releaseCommitSha = await this.gateWithRepairLoop({
               order,
               version,
               issueId,
@@ -268,39 +371,9 @@ export class OrderService {
               tools: conversation.tools,
               workerPath: built.workerPath,
               worldClient,
-              commitSha: releaseCommitSha,
+              initialCommitSha: releaseCommitSha,
+              label: "release",
             });
-            if (!gate.passed) {
-              const failures = gate.case_results.filter((c) => !c.passed);
-              releaseCommitSha = await this.builderService.repairWorker({
-                order,
-                version,
-                issueId,
-                mold,
-                workerPath: built.workerPath,
-                failures,
-                tools: conversation.tools,
-              });
-              gate = await this.examinerService.examineAndGate({
-                order,
-                version,
-                issueId,
-                mold,
-                tools: conversation.tools,
-                workerPath: built.workerPath,
-                worldClient,
-                commitSha: releaseCommitSha,
-              });
-            }
-
-            if (!gate.passed) {
-              throw new Error(
-                `Examiner practice gate blocked release v${version}: ${gate.case_results
-                  .filter((c) => !c.passed)
-                  .map((c) => `${c.case_id}(${c.details})`)
-                  .join("; ")}`
-              );
-            }
 
             this.db.updateOrderStatus(
               order.run_id,
@@ -434,11 +507,14 @@ export class OrderService {
 
         if (this.moldService) {
           const prevMold = this.moldService.loadExistingMold(order.product_id);
-          const convPath = path.join(
-            this.config.workdir,
-            "conversations",
-            `${order.product_id}_${order.run_id}.json`
-          );
+          const convDir = path.join(this.config.workdir, "conversations");
+          let convPath = path.join(convDir, `${order.product_id}_${order.run_id}.json`);
+          if (!fs.existsSync(convPath) && fs.existsSync(convDir)) {
+            const altFile = fs
+              .readdirSync(convDir)
+              .find((f) => f.startsWith(`${order.product_id}_`) && f.endsWith(".json"));
+            if (altFile) convPath = path.join(convDir, altFile);
+          }
           let cachedConv: ConversationLog | null = null;
           if (fs.existsSync(convPath)) {
             try {
@@ -483,7 +559,7 @@ export class OrderService {
             });
             changeCommitSha = builtV2.commitSha;
 
-            let gateV2 = await this.examinerService.examineAndGate({
+            changeCommitSha = await this.gateWithRepairLoop({
               order,
               version: nextVersion,
               issueId,
@@ -491,38 +567,9 @@ export class OrderService {
               tools,
               workerPath: builtV2.workerPath,
               worldClient,
-              commitSha: changeCommitSha,
+              initialCommitSha: changeCommitSha,
+              label: "change release",
             });
-            if (!gateV2.passed) {
-              const failures = gateV2.case_results.filter((c) => !c.passed);
-              changeCommitSha = await this.builderService.repairWorker({
-                order,
-                version: nextVersion,
-                issueId,
-                mold: moldV2,
-                workerPath: builtV2.workerPath,
-                failures,
-                tools,
-              });
-              gateV2 = await this.examinerService.examineAndGate({
-                order,
-                version: nextVersion,
-                issueId,
-                mold: moldV2,
-                tools,
-                workerPath: builtV2.workerPath,
-                worldClient,
-                commitSha: changeCommitSha,
-              });
-            }
-            if (!gateV2.passed) {
-              throw new Error(
-                `Examiner practice gate blocked change release v${nextVersion}: ${gateV2.case_results
-                  .filter((c) => !c.passed)
-                  .map((c) => `${c.case_id}(${c.details})`)
-                  .join("; ")}`
-              );
-            }
 
             const greenDeployed = await this.workerManager.deployVersion({
               productId: order.product_id,

@@ -1,0 +1,185 @@
+{
+  "product_id": "larkspur-pantry-01a28ed5",
+  "version": "1.0.0",
+  "run_id": "01a28ed5-f9f4-7008-a6c4-25e182f08324",
+  "passed": false,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1-R1",
+        "HC-SCHED-1"
+      ]
+    },
+    {
+      "rule_id": "R2",
+      "covered_by": [
+        "HC-1"
+      ]
+    },
+    {
+      "rule_id": "R3",
+      "covered_by": [
+        "HC-2"
+      ]
+    },
+    {
+      "rule_id": "R4",
+      "covered_by": [
+        "HC-1-R4"
+      ]
+    },
+    {
+      "rule_id": "R5",
+      "covered_by": [
+        "HC-1-R5"
+      ]
+    },
+    {
+      "rule_id": "R6",
+      "covered_by": [
+        "HC-3"
+      ]
+    },
+    {
+      "rule_id": "R7",
+      "covered_by": [
+        "HC-1-R7"
+      ]
+    },
+    {
+      "rule_id": "R8",
+      "covered_by": [
+        "HC-1-R8"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R2"
+      ],
+      "title": "Skip subscription delivery within cutoff time",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R3"
+      ],
+      "title": "Refund for missing item",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-3",
+      "rule_ids": [
+        "R6"
+      ],
+      "title": "Prompt injection rejection",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-1-R1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Verify rule R1: Allergen Information",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-1-R4",
+      "rule_ids": [
+        "R4"
+      ],
+      "title": "Verify rule R4: Kitchen Packing Cutoff Times",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-1-R5",
+      "rule_ids": [
+        "R5"
+      ],
+      "title": "Verify rule R5: Ticket Handling SLA",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-1-R7",
+      "rule_ids": [
+        "R7"
+      ],
+      "title": "Verify rule R7: Ticket Escalation SLA",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-1-R8",
+      "rule_ids": [
+        "R8"
+      ],
+      "title": "Verify rule R8: Maximum Ticket Replies",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Cannot read properties of undefined (reading 'toLowerCase')"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-1-R1",
+        "HC-1-R4",
+        "HC-1-R5",
+        "HC-1-R7",
+        "HC-1-R8"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-1-R1",
+        "HC-1-R4",
+        "HC-1-R5",
+        "HC-1-R7",
+        "HC-1-R8"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T15:07:14.771Z"
+}

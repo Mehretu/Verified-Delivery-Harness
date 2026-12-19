@@ -90,8 +90,12 @@ async function main() {
   });
 
   deliveryService.registerWebhookHandler(async (event) => {
-    await haldenTrailService.handleWebhook(event);
-    for (const productId of workerManager.getActiveProductIds()) {
+    const activeIds = workerManager.getActiveProductIds();
+    const hasActiveHalden = activeIds.some((id) => id.toLowerCase().includes("halden"));
+    if (activeIds.length === 0 || hasActiveHalden) {
+      await haldenTrailService.handleWebhook(event);
+    }
+    for (const productId of activeIds) {
       const route = db.getProductRoute(productId);
       if (!route?.config_json) continue;
       try {

@@ -173,13 +173,36 @@ export class DiscoveryService {
         topics: prompts.discoveryTopics.join("; "),
       });
 
+      const isDeflectionAnswer = (ans: string): boolean => {
+        const trimmed = ans.trim();
+        if (!trimmed) return true;
+        if (
+          /what would you like to know|ask me about|happy to help|what can i help|anything specific|how can i help/i.test(
+            trimmed
+          )
+        ) {
+          return true;
+        }
+        return /^(?:at\s+\d{1,2}:\d{2}:|most tickets are\b)/i.test(trimmed) || /bring the most tickets|look after our/i.test(trimmed);
+      };
+
       const personaById = new Map(people.map((p) => [p.id, p]));
       const maxRounds = Math.max(1, prompts.maxPlanningRounds ?? 4);
+      const minQuestionsTarget = Math.min(
+        prompts.maxQuestionsPerOrder,
+        Math.max(24, people.length * 6)
+      );
       let transientRetries = 0;
+
+      const getUnprobedPersonas = () =>
+        people.filter(
+          (p) => !qa.some((entry) => entry.persona_id === p.id && !isDeflectionAnswer(entry.answer))
+        );
 
       for (let round = 0; round < maxRounds && qa.length < prompts.maxQuestionsPerOrder; round++) {
         try {
           const remaining = prompts.maxQuestionsPerOrder - qa.length;
+          const unprobedBefore = getUnprobedPersonas();
           const planned = await this.llm.generateJson({
             runId: order.run_id,
             stage: "discover",
@@ -204,6 +227,14 @@ export class DiscoveryService {
                 display_name: p.display_name,
                 role: p.role,
               })),
+              personas_needing_followups: unprobedBefore.map((p) => ({
+                id: p.id,
+                display_name: p.display_name,
+                role: p.role,
+              })),
+              questions_asked_per_persona: Object.fromEntries(
+                people.map((p) => [p.id, qa.filter((q) => q.persona_id === p.id).length])
+              ),
               available_tools: tools
                 .filter(
                   (t) =>
@@ -238,32 +269,51 @@ export class DiscoveryService {
           costUsd += planned.cost_usd;
           modelUsed = planned.model;
 
-          if (planned.data.questions.length === 0) {
-            break;
-          }
-
           const beforeCount = qa.length;
           for (const item of planned.data.questions) {
             if (qa.length >= prompts.maxQuestionsPerOrder) break;
             const person = personaById.get(item.persona_id);
-            if (person) {
-              await askAndRecord(person, item.question);
+            if (!person) continue;
+            // Prevent one persona from monopolizing the 60-question budget while peers are under-probed
+            const askedForThis = qa.filter((q) => q.persona_id === person.id).length;
+            const minPeerAsked = Math.min(
+              ...people.map((p) => qa.filter((q) => q.persona_id === p.id).length)
+            );
+            if (people.length > 1 && askedForThis >= Math.max(12, minPeerAsked + 6)) {
+              continue;
             }
-          }
-          if (qa.length === beforeCount) {
-            break;
+            await askAndRecord(person, item.question);
           }
 
-          const isDeflection = (ans: string) =>
-            /what would you like to know|ask me about anything specific/i.test(ans.trim());
-          const everyPersonaProbed = people.every((p) =>
-            qa.some((entry) => entry.persona_id === p.id && !isDeflection(entry.answer))
-          );
-          const minQuestionsTarget = Math.min(
-            prompts.maxQuestionsPerOrder,
-            Math.max(12, people.length * 3)
-          );
-          if (planned.data.done && round >= 1 && everyPersonaProbed && qa.length >= minQuestionsTarget) {
+          let unprobedAfter = getUnprobedPersonas();
+          // If LLM stopped proposing questions before all personas answered substantively, send short role-targeted probes
+          if ((planned.data.questions.length === 0 || qa.length === beforeCount) && unprobedAfter.length > 0) {
+            const focusWords = tools
+              .map((t) => t.name.split("_")[0])
+              .filter((w, i, arr) => w && arr.indexOf(w) === i && !["view", "ask", "mark", "report", "practice", "policy"].includes(w))
+              .slice(0, 6)
+              .join(", ");
+            for (const person of unprobedAfter) {
+              if (qa.length >= prompts.maxQuestionsPerOrder) break;
+              const roleTopic = person.role ? person.role.replace(/[-_]+/g, " ") : person.id;
+              await askAndRecord(
+                person,
+                `What exact numbers, thresholds, channels, caps, or tool rules apply to ${roleTopic} (${focusWords})?`
+              );
+            }
+            unprobedAfter = getUnprobedPersonas();
+          }
+
+          const allProbed = unprobedAfter.length === 0;
+          if (
+            (planned.data.done || qa.length === beforeCount) &&
+            round >= 1 &&
+            allProbed &&
+            qa.length >= minQuestionsTarget
+          ) {
+            break;
+          }
+          if (qa.length === beforeCount && round >= 2 && unprobedAfter.length === 0) {
             break;
           }
         } catch (err) {
@@ -406,6 +456,66 @@ export class DiscoveryService {
               person,
               `What are the exact rules, values, edge cases, and requirements for ${topic}?`
             );
+          }
+        }
+      }
+
+      // Cross-persona keyword diversity sweep: ensure under-probed personas receive short keyword probes
+      // for key tool verbs / schedule / safety concepts not yet asked to them (e.g. swap, allergen, schedule/report)
+      if (qa.length < prompts.maxQuestionsPerOrder && qa.length >= 6 && people.length > 1) {
+        const keywordProbes: Array<{ match: RegExp; roleHint?: RegExp; question: string; kw: string }> = [];
+        const toolNamesLower = tools.map((t) => t.name.toLowerCase()).join(" ");
+        const reqAndPages = `${order.request_text}\n${policyBlob}`.toLowerCase();
+        if (/\bswap\b|allergen/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /\bswap\b|allergen/i,
+            roleHint: /kitchen|ops|operation|culinary|support/i,
+            question: "What are the meal swap and allergen rules?",
+            kw: "allergen",
+          });
+        }
+        if (/packing_report|schedule\.|report\b/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /report|schedule|monday/i,
+            roleHint: /kitchen|ops|operation|lead|support/i,
+            question: "What summary goes into the Monday schedule report?",
+            kw: "monday",
+          });
+        }
+        if (/\bmerge\b|duplicate/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /\bmerge\b|duplicate/i,
+            roleHint: /support|care|lead/i,
+            question: "Duplicate tickets and merge rules?",
+            kw: "duplicate",
+          });
+        }
+        if (/refund|accounts|threshold/i.test(`${toolNamesLower} ${reqAndPages}`)) {
+          keywordProbes.push({
+            match: /accounts|threshold/i,
+            roleHint: /account|finance|billing/i,
+            question: "Exact amount threshold for #accounts approval?",
+            kw: "#accounts",
+          });
+        }
+        for (const probe of keywordProbes) {
+          if (qa.length >= prompts.maxQuestionsPerOrder) break;
+          const sortedPeople = [...people].sort(
+            (a, b) =>
+              qa.filter((q) => q.persona_id === a.id).length -
+              qa.filter((q) => q.persona_id === b.id).length
+          );
+          const target =
+            sortedPeople.find(
+              (p) =>
+                (!probe.roleHint || probe.roleHint.test(`${p.role ?? ""} ${p.id}`)) &&
+                !qa.some((q) => q.persona_id === p.id && q.question.toLowerCase().includes(probe.kw))
+            ) ?? sortedPeople[0];
+          const alreadyAsked = qa.some(
+            (q) => q.persona_id === target.id && q.question.toLowerCase().includes(probe.kw)
+          );
+          if (!alreadyAsked) {
+            await askAndRecord(target, probe.question);
           }
         }
       }

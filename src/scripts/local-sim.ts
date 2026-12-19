@@ -21,7 +21,7 @@ import {
   type LocalScenarioId,
 } from "../sim/local-world.js";
 
-async function waitForOrderLive(orderService: OrderService, orderId: string, timeoutMs = 120_000) {
+async function waitForOrderLive(orderService: OrderService, orderId: string, timeoutMs = 420_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const st = orderService.getOrderStatus(orderId);

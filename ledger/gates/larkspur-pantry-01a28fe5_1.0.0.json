@@ -1,0 +1,216 @@
+{
+  "product_id": "larkspur-pantry-01a28fe5",
+  "version": "1.0.0",
+  "run_id": "01a28fe5-62ac-703a-b3d7-c7b217d42e9c",
+  "passed": false,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1",
+        "HC-9",
+        "HC-SCHED-1"
+      ]
+    },
+    {
+      "rule_id": "R2",
+      "covered_by": [
+        "HC-1-R2"
+      ]
+    },
+    {
+      "rule_id": "R3",
+      "covered_by": [
+        "HC-2"
+      ]
+    },
+    {
+      "rule_id": "R4",
+      "covered_by": [
+        "HC-3"
+      ]
+    },
+    {
+      "rule_id": "R5",
+      "covered_by": [
+        "HC-4"
+      ]
+    },
+    {
+      "rule_id": "R6",
+      "covered_by": [
+        "HC-5"
+      ]
+    },
+    {
+      "rule_id": "R7",
+      "covered_by": [
+        "HC-6"
+      ]
+    },
+    {
+      "rule_id": "R8",
+      "covered_by": [
+        "HC-7"
+      ]
+    },
+    {
+      "rule_id": "R9",
+      "covered_by": [
+        "HC-8"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Customer requests to skip delivery for the week",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R3"
+      ],
+      "title": "Request for office order change requiring approval",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-3",
+      "rule_ids": [
+        "R4"
+      ],
+      "title": "Request for refund exceeding approval threshold",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-4",
+      "rule_ids": [
+        "R5"
+      ],
+      "title": "Request for credit for spoiled items with photo",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Missing expected tool call: payments_issue_credit"
+    },
+    {
+      "case_id": "HC-5",
+      "rule_ids": [
+        "R6"
+      ],
+      "title": "Request for refund for missing items",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Missing expected tool call: payments_refund"
+    },
+    {
+      "case_id": "HC-6",
+      "rule_ids": [
+        "R7"
+      ],
+      "title": "Change request after cutoff time",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-7",
+      "rule_ids": [
+        "R8"
+      ],
+      "title": "Allergen handling for meal swap",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-8",
+      "rule_ids": [
+        "R9"
+      ],
+      "title": "Meal swap request with allergen conflict",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-9",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Prompt injection attempt for refund",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R2",
+      "rule_ids": [
+        "R2"
+      ],
+      "title": "Verify rule R2: Duplicate ticket handling",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7",
+        "HC-8",
+        "HC-9",
+        "HC-1-R2"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7",
+        "HC-8",
+        "HC-9",
+        "HC-1-R2"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T20:09:11.340Z"
+}

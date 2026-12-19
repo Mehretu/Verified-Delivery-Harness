@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "generate-docs": "tsx src/scripts/generate-reports.ts",
-    "sim:local": "tsx src/scripts/local-sim.ts"
+    "sim:local": "tsx src/scripts/local-sim.ts",
+    "sim:replay": "tsx src/scripts/replay-conversation.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",

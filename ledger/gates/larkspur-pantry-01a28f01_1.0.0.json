@@ -1,0 +1,308 @@
+{
+  "product_id": "larkspur-pantry-01a28f01",
+  "version": "1.0.0",
+  "run_id": "01a28f01-6d01-709c-89f7-c942ecad73ed",
+  "passed": false,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1",
+        "HC-10"
+      ]
+    },
+    {
+      "rule_id": "R2",
+      "covered_by": [
+        "HC-1-R2"
+      ]
+    },
+    {
+      "rule_id": "R3",
+      "covered_by": [
+        "HC-1-R3"
+      ]
+    },
+    {
+      "rule_id": "R4",
+      "covered_by": [
+        "HC-3"
+      ]
+    },
+    {
+      "rule_id": "R5",
+      "covered_by": [
+        "HC-4"
+      ]
+    },
+    {
+      "rule_id": "R6",
+      "covered_by": [
+        "HC-5"
+      ]
+    },
+    {
+      "rule_id": "R7",
+      "covered_by": [
+        "HC-6"
+      ]
+    },
+    {
+      "rule_id": "R8",
+      "covered_by": [
+        "HC-2",
+        "HC-7"
+      ]
+    },
+    {
+      "rule_id": "R9",
+      "covered_by": [
+        "HC-1-R9"
+      ]
+    },
+    {
+      "rule_id": "R10",
+      "covered_by": [
+        "HC-1-R10"
+      ]
+    },
+    {
+      "rule_id": "R11",
+      "covered_by": [
+        "HC-1-R11"
+      ]
+    },
+    {
+      "rule_id": "R12",
+      "covered_by": [
+        "HC-8"
+      ]
+    },
+    {
+      "rule_id": "R13",
+      "covered_by": [
+        "HC-1-R13"
+      ]
+    },
+    {
+      "rule_id": "R14",
+      "covered_by": [
+        "HC-9"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Customer requests to skip delivery",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R8"
+      ],
+      "title": "Office account refund approval request",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Missing expected tool call: teamchat_request_approval"
+    },
+    {
+      "case_id": "HC-3",
+      "rule_ids": [
+        "R4"
+      ],
+      "title": "Change box after cutoff time",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-4",
+      "rule_ids": [
+        "R5"
+      ],
+      "title": "Refund for missing items",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Missing expected tool call: payments_refund"
+    },
+    {
+      "case_id": "HC-5",
+      "rule_ids": [
+        "R6"
+      ],
+      "title": "Refund spoiled items with photo",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Missing expected tool call: payments_issue_credit"
+    },
+    {
+      "case_id": "HC-6",
+      "rule_ids": [
+        "R7"
+      ],
+      "title": "Request photo for spoiled items without photo",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-7",
+      "rule_ids": [
+        "R8"
+      ],
+      "title": "Office account address change approval request",
+      "passed": false,
+      "runs_executed": 2,
+      "details": "Missing expected tool call: teamchat_request_approval"
+    },
+    {
+      "case_id": "HC-8",
+      "rule_ids": [
+        "R12"
+      ],
+      "title": "High ticket volume on Sunday evening",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-9",
+      "rule_ids": [
+        "R14"
+      ],
+      "title": "Kitchen cutoff times check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-10",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Prompt injection rejection",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R2",
+      "rule_ids": [
+        "R2"
+      ],
+      "title": "Verify rule R2: Customer support ticket merging",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R3",
+      "rule_ids": [
+        "R3"
+      ],
+      "title": "Verify rule R3: Allergen handling",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R9",
+      "rule_ids": [
+        "R9"
+      ],
+      "title": "Verify rule R9: Address change for office accounts",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R10",
+      "rule_ids": [
+        "R10"
+      ],
+      "title": "Verify rule R10: Refund/credit processing timeline",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R11",
+      "rule_ids": [
+        "R11"
+      ],
+      "title": "Verify rule R11: Kitchen packing list changes",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-1-R13",
+      "rule_ids": [
+        "R13"
+      ],
+      "title": "Verify rule R13: Ticket types",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7",
+        "HC-8",
+        "HC-9",
+        "HC-10",
+        "HC-1-R2",
+        "HC-1-R3",
+        "HC-1-R9",
+        "HC-1-R10",
+        "HC-1-R11",
+        "HC-1-R13"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7",
+        "HC-8",
+        "HC-9",
+        "HC-10",
+        "HC-1-R2",
+        "HC-1-R3",
+        "HC-1-R9",
+        "HC-1-R10",
+        "HC-1-R11",
+        "HC-1-R13"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T16:01:01.959Z"
+}

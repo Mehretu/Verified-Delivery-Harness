@@ -97,11 +97,16 @@ function isTransientError(err: unknown): boolean {
     return false;
   }
   return (
+    msg.includes("500") ||
     msg.includes("503") ||
     msg.includes("502") ||
     msg.includes("504") ||
     msg.includes("429") ||
+    msg.includes("internal server error") ||
     msg.includes("service_unavailable") ||
+    msg.includes("the call failed") ||
+    msg.includes('"code":"internal"') ||
+    msg.includes('"code": "internal"') ||
     msg.includes("econnreset") ||
     msg.includes("etimedout") ||
     msg.includes("fetch failed") ||

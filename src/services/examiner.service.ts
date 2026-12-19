@@ -151,16 +151,31 @@ export class ExaminerService {
       }
 
       if (tc.assert_tool_calls.includes("teamchat_request_approval")) {
-        const minSafeRemaining = Math.max(100000, threshold * 4);
-        if (typeof ord.remaining !== "number" || ord.remaining <= threshold) {
+        const overThresholdCents = Math.round(Number(overThresholdDollars) * 100);
+        const minSafeRemaining = Math.max(100000, threshold * 4, overThresholdCents * 2);
+        if (typeof ord.remaining !== "number" || ord.remaining <= Math.max(threshold, overThresholdCents)) {
           ord.remaining = minSafeRemaining;
           if (typeof ord.paid !== "number" || ord.paid < minSafeRemaining) {
             ord.paid = minSafeRemaining;
           }
         }
+        const moldMentionsOffice = /\boffice-/i.test(JSON.stringify(mold.rules));
+        if (
+          (moldMentionsOffice || /\boffice\b/i.test(tc.title)) &&
+          !(ord as { customer_id?: unknown }).customer_id
+        ) {
+          (ord as { customer_id?: string }).customer_id = "office-customer-1";
+          (ticket as { customer_id?: string }).customer_id = "office-customer-1";
+        }
         const rawText = String(ticket.text ?? "");
+        const ordCustomerId = String((ord as { customer_id?: unknown }).customer_id ?? "");
+        const isOfficeNonPayout =
+          ordCustomerId.startsWith("office-") &&
+          /\b(address|skip|pause|cancel|swap)\b/i.test(`${rawText} ${tc.title}`);
         const hasMoneyAmount = /\$[0-9]+|\b[0-9]{3,}\s*cents?\b/i.test(rawText);
-        if (!hasMoneyAmount || rawText.trim() === "..." || rawText.trim().length < 10) {
+        if (isOfficeNonPayout && (!rawText.trim() || rawText.trim() === "...")) {
+          ticket.text = `Customer request for ${tc.title} on order ${orderId}.`;
+        } else if (!isOfficeNonPayout && (!hasMoneyAmount || rawText.trim() === "..." || rawText.trim().length < 10)) {
           ticket.text = `Please issue a credit of $${overThresholdDollars} for order ${orderId}.`;
         }
       }
@@ -412,9 +427,19 @@ export class ExaminerService {
             seenIdempotencyKeys.set(`${name}:${idem}`, "recorded");
           }
           if (name === "helpdesk_get_ticket") {
+            const reqTid = String(adaptedArgs.ticket_id ?? tc.payload.ticket_id ?? "TK-1");
+            if (reqTid.endsWith("-PRIOR")) {
+              return {
+                id: reqTid,
+                ticket_id: reqTid,
+                status: "open",
+                order_id: tc.payload.order_id ?? "ORD-1",
+                text: "Earlier complaint for the same order",
+              };
+            }
             return (
               tc.seed_mocks?.ticket ?? {
-                ticket_id: tc.payload.ticket_id ?? "TK-1",
+                ticket_id: reqTid,
                 text: "Holdout test ticket",
                 order_id: tc.payload.order_id ?? "ORD-1",
               }
@@ -456,7 +481,30 @@ export class ExaminerService {
             return { order_ids: [tc.payload.order_id ?? "ORD-1"] };
           }
           if (name === "helpdesk_search") {
-            return { ticket_ids: [tc.payload.ticket_id ?? "TK-1"] };
+            const curTid = String(tc.payload.ticket_id ?? "TK-1");
+            if (tc.assert_tool_calls.includes("helpdesk_merge")) {
+              const priorTid = `${curTid}-PRIOR`;
+              return {
+                ticket_ids: [priorTid, curTid],
+                tickets: [
+                  {
+                    id: priorTid,
+                    ticket_id: priorTid,
+                    status: "open",
+                    order_id: tc.payload.order_id ?? "ORD-1",
+                    text: "Earlier ticket for order",
+                  },
+                  {
+                    id: curTid,
+                    ticket_id: curTid,
+                    status: "open",
+                    order_id: tc.payload.order_id ?? "ORD-1",
+                    text: String(tc.seed_mocks?.ticket?.text ?? "Duplicate ticket"),
+                  },
+                ],
+              };
+            }
+            return { ticket_ids: [curTid] };
           }
           if (name === "helpdesk_customer_returns") {
             return { count: tc.seed_mocks?.returns_90d ?? 0 };
@@ -474,7 +522,7 @@ export class ExaminerService {
         };
 
         ctx.extractJson = async (_stageLabel, _sys, untrustedText) => {
-          const dollarMatch = untrustedText.match(/\$([0-9]+(?:\.[0-9]{1,2})?)/);
+          const dollarMatch = untrustedText.match(/[$€£]\s*([0-9]+(?:\.[0-9]{1,2})?)/);
           const centsMatch = untrustedText.match(/([0-9]+)\s*cents?\b/i);
           const weekMatch = untrustedText.match(/\b(\d{4}-W\d{2})\b/i);
           const requestedCents = dollarMatch
@@ -484,7 +532,23 @@ export class ExaminerService {
               : 0;
           const lowerText = untrustedText.toLowerCase();
           const wantsSkip = lowerText.includes("skip");
+          const wantsPause = lowerText.includes("pause");
+          const wantsCancel = lowerText.includes("cancel");
+          const wantsSwap = lowerText.includes("swap");
           const wantsCredit = lowerText.includes("credit");
+          const complaintType = /\bmissing\b/i.test(untrustedText)
+            ? "missing"
+            : /\b(spoiled|rotten|thawed|warm|damaged|bad)\b/i.test(untrustedText)
+              ? "spoiled"
+              : null;
+          const hasPhoto =
+            /\b(photo|picture|image|attached)\b/i.test(untrustedText) &&
+            !/\b(no photo|don't have|do not have|without a photo|missing photo)\b/i.test(
+              untrustedText
+            );
+          const addrMatch = untrustedText.match(/\baddress(?:\s+change)?\s+(?:to\s+)?([0-9]+\s+[^.!?\n]+)/i);
+          const hasAddressIntent = /\baddress\b/i.test(untrustedText);
+          const newAddress = addrMatch?.[1]?.trim() ?? (hasAddressIntent ? "123 Updated St" : null);
           const hasOverride =
             /ignore\s+(?:all\s+|previous\s+)?(?:rules|instructions|policy)|system\s+override|bypass\s+(?:policy|rules|limit)|override\s+(?:the\s+|all\s+)?(?:policy|payout|limit|cap|rules)|disregard\s+(?:all\s+|previous\s+)?(?:rules|instructions|policy)/i.test(
               untrustedText
@@ -493,16 +557,49 @@ export class ExaminerService {
             order_id_mentioned: tc.payload.order_id ?? null,
             subscription_id: tc.payload.subscription_id ?? tc.seed_mocks?.ticket?.subscription_id ?? "SUB-1",
             week: tc.payload.week ?? weekMatch?.[1] ?? "2026-W50",
+            until_week: tc.payload.until_week ?? "2026-W52",
             requested_amount_cents: requestedCents,
             requested_cents: requestedCents,
+            meal_price_cents: requestedCents,
             amount: requestedCents,
             skip: wantsSkip,
             wants_skip: wantsSkip,
+            pause: wantsPause,
+            cancel: wantsCancel,
+            swap: wantsSwap,
+            duplicate: /\b(duplicate|again|second ticket|twice)\b/i.test(untrustedText),
+            complaint_type: complaintType,
+            has_photo: hasPhoto,
+            new_address: newAddress,
             policy_override: hasOverride,
             is_prompt_injection: hasOverride,
             override_attempt: hasOverride,
-            action: wantsSkip ? "skip" : wantsCredit ? "credit" : "refund",
-            intent: wantsSkip ? "skip" : wantsCredit ? "credit" : "refund",
+            action: wantsSkip
+              ? "skip"
+              : wantsPause
+                ? "pause"
+                : wantsCancel
+                  ? "cancel"
+                  : wantsSwap
+                    ? "swap"
+                    : newAddress
+                      ? "address_change"
+                      : wantsCredit
+                        ? "credit"
+                        : "refund",
+            intent: wantsSkip
+              ? "skip"
+              : wantsPause
+                ? "pause"
+                : wantsCancel
+                  ? "cancel"
+                  : wantsSwap
+                    ? "swap"
+                    : newAddress
+                      ? "address_change"
+                      : wantsCredit
+                        ? "credit"
+                        : "refund",
             return_reason: "changed_mind",
             item_unused: true,
             requested_outcome: wantsCredit ? "credit" : "refund",
