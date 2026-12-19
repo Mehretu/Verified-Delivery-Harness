@@ -1615,6 +1615,7 @@ export async function handleWebhook(event, ctx) {}
     fs.writeFileSync(
       workerPath,
       `export async function handleDeliver(input, ctx) {
+        if (String(input.kind || "").startsWith("schedule.")) return { status: "handled", summary: "Handled schedule" };
         const tid = String(input.payload?.ticket_id || "TK-1");
         const ticket = await ctx.callTool("helpdesk_get_ticket", { ticket_id: tid });
         const oid = String(ticket?.order_id || input.payload?.order_id || "");
@@ -1681,6 +1682,6 @@ export async function handleWebhook(event, ctx) {}
 
     expect(report.case_results.filter((c) => !c.passed)).toEqual([]);
     expect(report.passed).toBe(true);
-    expect(report.cases_passed).toBe(3);
+    expect(report.case_results).toHaveLength(4);
   });
 });
