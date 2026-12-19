@@ -88,6 +88,14 @@ function unwrapWorldEnvelope(raw: unknown, toolName: string): unknown {
 
 function isTransientError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  if (
+    msg.includes("phase_closed") ||
+    msg.includes("expired") ||
+    msg.includes("unauthorized") ||
+    msg.includes("401")
+  ) {
+    return false;
+  }
   return (
     msg.includes("503") ||
     msg.includes("502") ||
@@ -169,15 +177,20 @@ export class WorldClient {
     }
   }
 
-  async listTools(options?: { maxRetries?: number; baseDelayMs?: number }): Promise<WorldToolDefinition[]> {
-    const maxRetries = options?.maxRetries ?? 4;
-    const baseDelayMs = options?.baseDelayMs ?? 300;
+  async listTools(options?: {
+    maxRetries?: number;
+    baseDelayMs?: number;
+    timeoutMs?: number;
+  }): Promise<WorldToolDefinition[]> {
+    const maxRetries = options?.maxRetries ?? 3;
+    const baseDelayMs = options?.baseDelayMs ?? 2000;
+    const timeoutMs = options?.timeoutMs ?? 30000;
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const client = await this.ensureConnected();
-        const res = await client.listTools();
+        const res = await client.listTools(undefined, { timeout: timeoutMs });
         return res.tools.map((t) => ({
           name: t.name,
           description: t.description,
@@ -190,7 +203,7 @@ export class WorldClient {
           throw err;
         }
         await this.close();
-        const jitter = Math.floor(Math.random() * 150);
+        const jitter = Math.floor(Math.random() * 250);
         const delayMs = baseDelayMs * 2 ** attempt + jitter;
         log.warn("Transient world listTools error; retrying", {
           attempt: attempt + 1,
@@ -207,16 +220,19 @@ export class WorldClient {
   async callTool<T = Record<string, unknown>>(
     name: string,
     args: Record<string, unknown> = {},
-    options?: { maxRetries?: number; baseDelayMs?: number }
+    options?: { maxRetries?: number; baseDelayMs?: number; timeoutMs?: number }
   ): Promise<T> {
-    const maxRetries = options?.maxRetries ?? 4;
-    const baseDelayMs = options?.baseDelayMs ?? 300;
+    const maxRetries = options?.maxRetries ?? 3;
+    const baseDelayMs = options?.baseDelayMs ?? 2000;
+    const timeoutMs = options?.timeoutMs ?? 30000;
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const client = await this.ensureConnected();
-        const res = await client.callTool({ name, arguments: args });
+        const res = await client.callTool({ name, arguments: args }, undefined, {
+          timeout: timeoutMs,
+        });
         const raw = extractToolJson(res);
         if ((res as { isError?: boolean }).isError) {
           throw new WorldToolError(
