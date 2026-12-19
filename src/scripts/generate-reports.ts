@@ -185,8 +185,9 @@ function generateResultsMd(workdir: string): string {
     "| Routing Change | Reason | Verification Source |",
     "| :--- | :--- | :--- |",
     "| Primary `gemini-3.5-flash-lite` + fallback (`gemini-3.1-flash-lite`, `gemini-3-flash-preview`) | Mitigates transient HTTP 503/429 model overload spikes under delivery bursts without falling back immediately to regex. | See `llm_usage` table above for actual calls served per model (`01a27f46-*` vs `01a27efd-*`). |",
-    "| Dual-channel `poll` vs `reply` Relay clients in `RelayService` | Prevents `endpoint_inbox_ack` and `endpoint_reply` from blocking behind 20s `endpoint_inbox_next` long-polls. | Verified via `deliveries/*.jsonl` completion timestamps. |",
-    "| Separate `examine_and_gate` model route (`gemini-3-flash-preview`) | Prevents builder self-grading by generating isolated holdouts in `holdouts/` strictly from Mold + tool schemas. | Verified via `ledger/gates/*.json` and `tests/factory-pipeline.test.ts`. |",
+    "| Stage-aware OpenRouter split (`openai/gpt-4o-mini` for `implement`, `implement_repair`, `examine_and_gate`; `google/gemini-2.5-flash-lite` for compact stages) + `max_tokens: 8192` | Avoids `gemini-2.5-flash-lite` JSON truncation/corruption on large worker code and Examiner suites observed in run `01a28d2a` while keeping full run cost < \$0.01 inside the \$3/week cap. | Verified in `ledger/stages.jsonl` (`01a28d2a`), `src/services/llm.service.ts`, and `tests/llm-fallback.test.ts`. |",
+    "| Dual-channel `poll` vs `reply` Relay clients in `RelayService` | Prevents `endpoint_inbox_ack` and `endpoint_reply` from blocking behind 15s `endpoint_inbox_next` long-polls. | Verified via `deliveries/*.jsonl` completion timestamps. |",
+    "| Separate `examine_and_gate` model route (`gemini-3.5-flash-lite` / `openai/gpt-4o-mini` on OpenRouter) | Prevents builder self-grading by generating isolated holdouts in `holdouts/` strictly from Mold + tool schemas. | Verified via `ledger/gates/*.json` and `tests/factory-pipeline.test.ts`. |",
     ""
   );
 
