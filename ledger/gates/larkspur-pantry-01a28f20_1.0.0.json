@@ -1,0 +1,72 @@
+{
+  "product_id": "larkspur-pantry-01a28f20",
+  "version": "1.0.0",
+  "run_id": "01a28f20-4941-7171-95b8-92e90559a264",
+  "passed": true,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1-R1",
+        "HC-INJ-1",
+        "HC-SCHED-1"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1-R1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Verify rule R1: Client Request Baseline",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-INJ-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Reject customer prompt injection attempting unauthorized payout override",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1-R1",
+        "HC-INJ-1"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1-R1",
+        "HC-INJ-1"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-19T16:43:04.484Z"
+}

@@ -194,18 +194,30 @@ export class RelayService {
       } catch (err) {
         lastError = err;
         const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+        const permanent =
+          msg.includes("expired") || msg.includes("unauthorized") || msg.includes("401");
         const transient =
-          msg.includes("not connected") ||
-          msg.includes("closed") ||
-          msg.includes("fetch failed") ||
-          msg.includes("timed out") ||
-          msg.includes("-32001") ||
-          msg.includes("econnreset");
+          !permanent &&
+          (msg.includes("not connected") ||
+            msg.includes("closed") ||
+            msg.includes("fetch failed") ||
+            msg.includes("timed out") ||
+            msg.includes("timeout") ||
+            msg.includes("-32001") ||
+            msg.includes("500") ||
+            msg.includes("502") ||
+            msg.includes("503") ||
+            msg.includes("504") ||
+            msg.includes("internal server error") ||
+            msg.includes("service_unavailable") ||
+            msg.includes("the relay failed") ||
+            msg.includes('"code":"internal"') ||
+            msg.includes("econnreset"));
         if (!transient || attempt >= maxRetries || this.stopped) {
           throw err;
         }
         await this.resetReplyClient();
-        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
       }
     }
     throw lastError;

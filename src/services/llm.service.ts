@@ -111,6 +111,8 @@ export class LlmService {
     modelOverride?: string;
     timeoutMs?: number;
     maxAttempts?: number;
+    temperature?: number;
+    preferAlternateModel?: boolean;
   }): Promise<LlmJsonResult<T>> {
     this.checkBudget();
 
@@ -147,11 +149,16 @@ export class LlmService {
       params.stage === "examine_and_gate";
     const configuredPrimary = this.config.openrouterModel || "google/gemini-2.5-flash-lite";
     const configuredFallbacks = this.config.openrouterFallbackModels ?? ["openai/gpt-4o-mini"];
-    const openrouterPrimary = isHeavyJsonStage
+    const primaryChoice = isHeavyJsonStage
       ? configuredFallbacks.find((m) => m.includes("gpt-4o")) || "openai/gpt-4o-mini"
       : configuredPrimary;
+    const altList = Array.from(
+      new Set([configuredPrimary, ...configuredFallbacks].filter((m) => m !== primaryChoice))
+    );
+    const openrouterPrimary =
+      params.preferAlternateModel && altList.length > 0 ? altList[0] : primaryChoice;
     const openrouterFallbacks = Array.from(
-      new Set([configuredPrimary, ...configuredFallbacks].filter((m) => m !== openrouterPrimary))
+      new Set([primaryChoice, ...altList].filter((m) => m !== openrouterPrimary))
     );
 
     if (openrouterKey && this.config.preferFreeGemini && this.config.geminiApiKeys.length > 0) {
@@ -193,6 +200,8 @@ export class LlmService {
     modelOverride?: string;
     timeoutMs?: number;
     maxAttempts?: number;
+    temperature?: number;
+    preferAlternateModel?: boolean;
   }): Promise<LlmJsonResult<T>> {
     const totalKeys = Math.max(1, this.config.geminiApiKeys.length);
     const maxAttempts = params.maxAttempts
@@ -345,6 +354,7 @@ export class LlmService {
       userPrompt: string;
       schema: z.ZodType<T, z.ZodTypeDef, unknown>;
       timeoutMs?: number;
+      temperature?: number;
     },
     fallbackModels: string[] = []
   ): Promise<LlmJsonResult<T>> {
@@ -372,7 +382,7 @@ export class LlmService {
             },
             body: JSON.stringify({
               model: candidateModel,
-              temperature: 0,
+              temperature: params.temperature ?? 0,
               max_tokens: 8192,
               response_format: { type: "json_object" },
               ...(isOpenRouter ? { usage: { include: true } } : {}),
@@ -453,9 +463,22 @@ export class LlmService {
           });
           // Only retry same model on network/timeout; otherwise fall back to next model candidate
           const msg = err instanceof Error ? err.message.toLowerCase() : "";
-          const retryable = msg.includes("timeout") || msg.includes("fetch failed") || msg.includes("http 429") || msg.includes("http 5");
+          const isNetOrTimeout =
+            msg.includes("timeout") ||
+            msg.includes("timed out") ||
+            msg.includes("fetch failed") ||
+            msg.includes("econnreset");
+          const retryable = isNetOrTimeout || msg.includes("http 429") || msg.includes("http 5");
           if (!retryable) break;
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, isNetOrTimeout ? 1500 : 500));
+          }
         }
+      }
+      // Pause briefly before switching model on brief network drops so we don't fail both models inside a 0.4s Wi-Fi blip
+      const lastMsg = lastError instanceof Error ? lastError.message.toLowerCase() : "";
+      if (lastMsg.includes("fetch failed") || lastMsg.includes("econnreset")) {
+        await new Promise((r) => setTimeout(r, 1500));
       }
     }
 

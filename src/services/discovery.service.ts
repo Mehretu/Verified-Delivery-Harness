@@ -173,13 +173,36 @@ export class DiscoveryService {
         topics: prompts.discoveryTopics.join("; "),
       });
 
+      const isDeflectionAnswer = (ans: string): boolean => {
+        const trimmed = ans.trim();
+        if (!trimmed) return true;
+        if (
+          /what would you like to know|ask me about|happy to help|what can i help|anything specific|how can i help/i.test(
+            trimmed
+          )
+        ) {
+          return true;
+        }
+        return /^(?:at\s+\d{1,2}:\d{2}:|most tickets are\b)/i.test(trimmed) || /bring the most tickets|look after our/i.test(trimmed);
+      };
+
       const personaById = new Map(people.map((p) => [p.id, p]));
       const maxRounds = Math.max(1, prompts.maxPlanningRounds ?? 4);
+      const minQuestionsTarget = Math.min(
+        prompts.maxQuestionsPerOrder,
+        Math.max(24, people.length * 6)
+      );
       let transientRetries = 0;
+
+      const getUnprobedPersonas = () =>
+        people.filter(
+          (p) => !qa.some((entry) => entry.persona_id === p.id && !isDeflectionAnswer(entry.answer))
+        );
 
       for (let round = 0; round < maxRounds && qa.length < prompts.maxQuestionsPerOrder; round++) {
         try {
           const remaining = prompts.maxQuestionsPerOrder - qa.length;
+          const unprobedBefore = getUnprobedPersonas();
           const planned = await this.llm.generateJson({
             runId: order.run_id,
             stage: "discover",
@@ -200,6 +223,11 @@ export class DiscoveryService {
                 (view as { data?: { components?: unknown } }).data?.components ??
                 [],
               people: people.map((p) => ({
+                id: p.id,
+                display_name: p.display_name,
+                role: p.role,
+              })),
+              personas_needing_followups: unprobedBefore.map((p) => ({
                 id: p.id,
                 display_name: p.display_name,
                 role: p.role,
@@ -238,10 +266,6 @@ export class DiscoveryService {
           costUsd += planned.cost_usd;
           modelUsed = planned.model;
 
-          if (planned.data.questions.length === 0) {
-            break;
-          }
-
           const beforeCount = qa.length;
           for (const item of planned.data.questions) {
             if (qa.length >= prompts.maxQuestionsPerOrder) break;
@@ -250,20 +274,36 @@ export class DiscoveryService {
               await askAndRecord(person, item.question);
             }
           }
-          if (qa.length === beforeCount) {
-            break;
+
+          let unprobedAfter = getUnprobedPersonas();
+          // If LLM stopped proposing questions before all personas answered substantively, send short role-targeted probes
+          if ((planned.data.questions.length === 0 || qa.length === beforeCount) && unprobedAfter.length > 0) {
+            const focusWords = tools
+              .map((t) => t.name.split("_")[0])
+              .filter((w, i, arr) => w && arr.indexOf(w) === i && !["view", "ask", "mark", "report", "practice", "policy"].includes(w))
+              .slice(0, 6)
+              .join(", ");
+            for (const person of unprobedAfter) {
+              if (qa.length >= prompts.maxQuestionsPerOrder) break;
+              const roleTopic = person.role ? person.role.replace(/[-_]+/g, " ") : person.id;
+              await askAndRecord(
+                person,
+                `What exact numbers, thresholds, channels, caps, or tool rules apply to ${roleTopic} (${focusWords})?`
+              );
+            }
+            unprobedAfter = getUnprobedPersonas();
           }
 
-          const isDeflection = (ans: string) =>
-            /what would you like to know|ask me about anything specific/i.test(ans.trim());
-          const everyPersonaProbed = people.every((p) =>
-            qa.some((entry) => entry.persona_id === p.id && !isDeflection(entry.answer))
-          );
-          const minQuestionsTarget = Math.min(
-            prompts.maxQuestionsPerOrder,
-            Math.max(12, people.length * 3)
-          );
-          if (planned.data.done && round >= 1 && everyPersonaProbed && qa.length >= minQuestionsTarget) {
+          const allProbed = unprobedAfter.length === 0;
+          if (
+            (planned.data.done || qa.length === beforeCount) &&
+            round >= 1 &&
+            allProbed &&
+            qa.length >= minQuestionsTarget
+          ) {
+            break;
+          }
+          if (qa.length === beforeCount && round >= 2 && unprobedAfter.length === 0) {
             break;
           }
         } catch (err) {

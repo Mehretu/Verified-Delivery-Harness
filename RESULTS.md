@@ -6,14 +6,14 @@
 
 | Stage | Runs | Total Time (s) | Avg Time (s) | Prompt Tokens | Completion Tokens | Cost (USD) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `discover` | 13 | 790.810 | 60.832 | 56115 | 2422 | $0.000481 |
-| `deploy` | 11 | 66.388 | 6.035 | 0 | 0 | $0.000000 |
+| `discover` | 18 | 2183.179 | 121.288 | 99531 | 5463 | $0.006653 |
+| `deploy` | 13 | 271.724 | 20.902 | 0 | 0 | $0.000000 |
 | `change_over` | 9 | 21.003 | 2.334 | 0 | 0 | $0.000000 |
-| `mold` | 5 | 12.384 | 2.477 | 18257 | 3377 | $0.001006 |
-| `plan` | 5 | 9.957 | 1.991 | 14338 | 1486 | $0.000615 |
-| `implement` | 5 | 33.103 | 6.621 | 23111 | 3794 | $0.001417 |
-| `examine_and_gate` | 7 | 132.835 | 18.976 | 23785 | 7583 | $0.002646 |
-| `implement_repair` | 3 | 18.229 | 6.076 | 14287 | 5656 | $0.002313 |
+| `mold` | 11 | 38.768 | 3.524 | 48718 | 13647 | $0.008160 |
+| `plan` | 11 | 18.385 | 1.671 | 35992 | 3735 | $0.003680 |
+| `implement` | 11 | 219.228 | 19.930 | 111054 | 26835 | $0.026300 |
+| `examine_and_gate` | 24 | 469.891 | 19.579 | 103479 | 28715 | $0.023247 |
+| `implement_repair` | 14 | 431.330 | 30.809 | 215789 | 69614 | $0.053793 |
 
 ## Change-Over Summary
 
@@ -43,6 +43,8 @@
 | `deliveries/01a27f46-6f7b-738b-ae84-c3eb6f0416bc.jsonl` | 47 | 42 | 5 | 0 | 12585.3 | 1.0.0, 1.1.0 |
 | `deliveries/01a28852-d37f-7430-9150-c72790a450e3.jsonl` | 3 | 3 | 0 | 0 | 2651.0 | 1.0.0 |
 | `deliveries/01a28d18-e0bd-74a6-b5ac-c9da5dc290df.jsonl` | 3 | 3 | 0 | 0 | 14672.3 | 1.0.0 |
+| `deliveries/01a28f20-4941-7171-95b8-92e90559a264.jsonl` | 1 | 1 | 0 | 0 | 5.0 | 1.0.0 |
+| `deliveries/01a28f56-8615-7381-8102-5a2c5b6627d6.jsonl` | 136 | 7 | 0 | 129 | 9409.3 | 1.0.0 |
 | `deliveries/check-run_id.jsonl` | 2 | 2 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
 | `deliveries/unknown.jsonl` | 1 | 1 | 0 | 0 | 4.0 | 1.0.0 |
 
@@ -55,6 +57,12 @@
 | `ledger/gates/contract-check-shop-01a2887b_1.0.0.json` | `contract-check-shop-01a2887b` | `1.0.0` | FAIL | ok | 2/2 |
 | `ledger/gates/contract-check-shop-01a28d18_1.0.0.json` | `contract-check-shop-01a28d18` | `1.0.0` | PASS | ok | 2/2 |
 | `ledger/gates/larkspur-pantry-01a28d2a_1.0.0.json` | `larkspur-pantry-01a28d2a` | `1.0.0` | FAIL | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28ed5_1.0.0.json` | `larkspur-pantry-01a28ed5` | `1.0.0` | FAIL | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28ee3_1.0.0.json` | `larkspur-pantry-01a28ee3` | `1.0.0` | FAIL | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28f01_1.0.0.json` | `larkspur-pantry-01a28f01` | `1.0.0` | FAIL | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28f20_1.0.0.json` | `larkspur-pantry-01a28f20` | `1.0.0` | PASS | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28f56_1.0.0.json` | `larkspur-pantry-01a28f56` | `1.0.0` | PASS | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a28f56_1.1.0.json` | `larkspur-pantry-01a28f56` | `1.1.0` | FAIL | ok | 2/2 |
 
 ## Model Usage Breakdown (`data/harness.db` -> `llm_usage`)
 
@@ -96,6 +104,37 @@
 | `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `implement_repair` | `google/gemini-2.5-flash-lite` | 1 | 7167 | 3991 | $0.002313 |
 | `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `mold` | `google/gemini-2.5-flash-lite` | 1 | 4852 | 1303 | $0.001006 |
 | `01a28d2a-eab1-76f3-8420-faad64fc38bb` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 4873 | 320 | $0.000615 |
+| `01a28ed5-f9f4-7008-a6c4-25e182f08324` | `discover` | `google/gemini-2.5-flash-lite` | 2 | 4473 | 462 | $0.000632 |
+| `01a28ed5-f9f4-7008-a6c4-25e182f08324` | `examine_and_gate` | `openai/gpt-4o-mini` | 2 | 10362 | 1504 | $0.002073 |
+| `01a28ed5-f9f4-7008-a6c4-25e182f08324` | `implement` | `openai/gpt-4o-mini` | 1 | 7189 | 1534 | $0.001999 |
+| `01a28ed5-f9f4-7008-a6c4-25e182f08324` | `implement_repair` | `openai/gpt-4o-mini` | 2 | 18006 | 3450 | $0.004627 |
+| `01a28ed5-f9f4-7008-a6c4-25e182f08324` | `mold` | `google/gemini-2.5-flash-lite` | 1 | 4995 | 2395 | $0.001458 |
+| `01a28ed5-f9f4-7008-a6c4-25e182f08324` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 5610 | 318 | $0.000688 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `discover` | `google/gemini-2.5-flash-lite` | 4 | 10653 | 16702 | $0.007746 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `discover` | `openai/gpt-4o-mini` | 2 | 4975 | 334 | $0.000947 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `examine_and_gate` | `openai/gpt-4o-mini` | 4 | 18232 | 1928 | $0.002912 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `implement` | `openai/gpt-4o-mini` | 1 | 7168 | 2061 | $0.002158 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `implement_repair` | `openai/gpt-4o-mini` | 7 | 62329 | 15019 | $0.014895 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `mold` | `google/gemini-2.5-flash-lite` | 1 | 5786 | 1368 | $0.001126 |
+| `01a28ee3-1e40-7150-bb79-0e5c6e655416` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 4928 | 1427 | $0.001064 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `discover` | `google/gemini-2.5-flash-lite` | 4 | 10921 | 8810 | $0.004616 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `discover` | `openai/gpt-4o-mini` | 1 | 2296 | 173 | $0.000448 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `examine_and_gate` | `openai/gpt-4o-mini` | 4 | 21104 | 8743 | $0.007231 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `implement` | `openai/gpt-4o-mini` | 1 | 7377 | 2011 | $0.002160 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `implement_repair` | `google/gemini-2.5-flash-lite` | 3 | 36675 | 15564 | $0.008428 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `implement_repair` | `openai/gpt-4o-mini` | 4 | 46415 | 16096 | $0.014748 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `mold` | `google/gemini-2.5-flash-lite` | 1 | 6025 | 2439 | $0.001578 |
+| `01a28f01-6d01-709c-89f7-c942ecad73ed` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 5726 | 243 | $0.000670 |
+| `01a28f20-4941-7171-95b8-92e90559a264` | `discover` | `google/gemini-2.5-flash-lite` | 3 | 6956 | 407 | $0.000858 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `discover` | `google/gemini-2.5-flash-lite` | 4 | 10943 | 8722 | $0.004583 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `discover` | `openai/gpt-4o-mini` | 1 | 2296 | 170 | $0.000446 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `examine_and_gate` | `openai/gpt-4o-mini` | 6 | 29996 | 8957 | $0.008386 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `implement` | `openai/gpt-4o-mini` | 2 | 18086 | 4879 | $0.005640 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `implement_repair` | `google/gemini-2.5-flash-lite` | 3 | 34185 | 12133 | $0.007265 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `implement_repair` | `openai/gpt-4o-mini` | 5 | 52015 | 14252 | $0.014443 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `mold` | `google/gemini-2.5-flash-lite` | 2 | 13655 | 4068 | $0.002993 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 5390 | 261 | $0.000643 |
+| `01a28f56-8615-7381-8102-5a2c5b6627d6` | `ticket_extract` | `google/gemini-2.5-flash-lite` | 172 | 13723 | 20981 | $0.009765 |
 
 ## Recorded Routing Decisions & Reasons (`config/routing.json`)
 

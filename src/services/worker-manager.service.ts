@@ -271,7 +271,7 @@ export class WorkerManagerService {
     worker.inFlight++;
     try {
       if (worker.useIpc) {
-        const res = await this.sendIpc(worker.process, worker.pendingIpc, "/deliver", body, 50000);
+        const res = await this.sendIpc(worker.process, worker.pendingIpc, "/deliver", body, 56000);
         if (res.statusCode >= 400) {
           throw new Error(`Worker IPC HTTP ${res.statusCode}: ${JSON.stringify(res.payload)}`);
         }
@@ -282,7 +282,7 @@ export class WorkerManagerService {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(50000),
+        signal: AbortSignal.timeout(56000),
       });
       if (!res.ok) {
         const txt = await res.text().catch(() => "");

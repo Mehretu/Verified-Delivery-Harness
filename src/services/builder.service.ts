@@ -45,9 +45,16 @@ export async function handleDeliver(input, ctx) {
       });
     }
     if (ctx.hasTool("helpdesk_set_status")) {
+      const stProps = ctx.getToolSchema("helpdesk_set_status")?.properties;
+      const stEnum =
+        stProps && typeof stProps === "object" && Array.isArray((stProps as Record<string, { enum?: unknown[] }>).status?.enum)
+          ? (stProps as Record<string, { enum: unknown[] }>).status.enum.map(String)
+          : [];
+      const targetStatus =
+        ["pending", "with_person", "open"].find((s) => stEnum.includes(s)) || stEnum[0] || "pending";
       await ctx.callTool("helpdesk_set_status", {
         ticket_id: ticketId,
-        status: "with_person",
+        status: targetStatus,
         idempotency_key: ctx.key(ctx.productId, ticketId, "status"),
       });
     }
@@ -251,46 +258,22 @@ export class BuilderService {
       implOut = res.completion_tokens;
       implCost = res.cost_usd;
 
-      const structuralDefects = this.findStructuralDefects(workerCode, mold, tools);
-      if (structuralDefects.length > 0) {
-        log.warn("Generated worker failed pre-gate structural checks; requesting expansion", {
-          defects: structuralDefects,
-        });
-        const expanded = await this.llm.generateJson({
-          runId: order.run_id,
-          stage: "implement_repair",
-          gatewayOverride: gateway,
-          modelOverride: implRoute.model,
-          schema: GeneratedWorkerCodeSchema,
-          systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
-          userPrompt: JSON.stringify({
-            mold,
-            plan,
-            tools: tools.map((t) => ({
-              name: t.name,
-              description: t.description,
-              inputSchema: t.inputSchema,
-            })),
-            current_worker_code: workerCode,
-            examiner_failures: structuralDefects.map((details, idx) => ({
-              case_id: `PRE-${idx + 1}`,
-              rule_ids: mold.rules.map((r) => r.id),
-              title: "Fix pre-gate structural invariant before Examiner",
-              details,
-            })),
-          }),
-          timeoutMs: 60000,
-        });
-        if (typeof expanded.data.extraction_system_prompt === "string") {
-          extractionPrompt = expanded.data.extraction_system_prompt;
-        }
-        if (typeof expanded.data.module_code === "string" && expanded.data.module_code.trim()) {
-          workerCode = expanded.data.module_code;
-        }
-        implIn += expanded.prompt_tokens;
-        implOut += expanded.completion_tokens;
-        implCost += expanded.cost_usd;
-      }
+      const repaired = await this.applyStructuralRepairIfNeeded({
+        order,
+        plan,
+        mold,
+        tools,
+        prompts,
+        implRouteModel: implRoute.model,
+        gateway,
+        workerCode,
+        extractionPrompt,
+      });
+      workerCode = repaired.workerCode;
+      extractionPrompt = repaired.extractionPrompt;
+      implIn += repaired.promptTokens;
+      implOut += repaired.completionTokens;
+      implCost += repaired.costUsd;
     } catch (err) {
       log.warn("LLM implement failed; writing deterministic fallback worker", {
         error: err instanceof Error ? err.message : String(err),
@@ -373,14 +356,8 @@ export class BuilderService {
     let cost = 0;
 
     try {
-      const res = await this.llm.generateJson({
-        runId: order.run_id,
-        stage: "implement_repair",
-        gatewayOverride: gateway,
-        modelOverride: implRoute.model,
-        schema: GeneratedWorkerCodeSchema,
-        systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
-        userPrompt: JSON.stringify({
+      const repairUserPrompt = (extraNote?: string) =>
+        JSON.stringify({
           mold,
           ...(tools
             ? {
@@ -392,20 +369,86 @@ export class BuilderService {
               }
             : {}),
           current_worker_code: currentCode,
-          examiner_failures: sanitizedFailures,
-        }),
+          examiner_failures: extraNote
+            ? [
+                ...sanitizedFailures,
+                {
+                  case_id: "ZERO-DIFF",
+                  rule_ids: mold.rules.map((r) => r.id),
+                  title: "Previous repair produced zero code diff",
+                  details: extraNote,
+                },
+              ]
+            : sanitizedFailures,
+        });
+
+      let res = await this.llm.generateJson({
+        runId: order.run_id,
+        stage: "implement_repair",
+        gatewayOverride: gateway,
+        modelOverride: implRoute.model,
+        schema: GeneratedWorkerCodeSchema,
+        systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
+        userPrompt: repairUserPrompt(),
         timeoutMs: 60000,
       });
-      this.writeAndValidateSyntax(
-        workerPath,
-        res.data.module_code,
-        mold,
-        res.data.extraction_system_prompt
-      );
+
+      if (res.data.module_code.trim() === currentCode.trim()) {
+        log.warn("Examiner repair returned zero diff; retrying with alternate model and temperature", {
+          product_id: order.product_id,
+          version,
+        });
+        const retryRes = await this.llm.generateJson({
+          runId: order.run_id,
+          stage: "implement_repair",
+          gatewayOverride: gateway,
+          modelOverride: this.config.geminiFallbackModels?.[0] ?? implRoute.model,
+          schema: GeneratedWorkerCodeSchema,
+          systemPrompt: `${prompts.implementSystemPrompt}\n\n${prompts.repairSystemPrompt}`,
+          userPrompt: repairUserPrompt(
+            "CRITICAL: Your previous repair returned IDENTICAL unchanged code. Do NOT repeat current_worker_code; rewrite the failing branch completely so the expected tool calls execute cleanly."
+          ),
+          timeoutMs: 60000,
+          temperature: 0.25,
+          preferAlternateModel: true,
+        });
+        res = {
+          ...retryRes,
+          prompt_tokens: res.prompt_tokens + retryRes.prompt_tokens,
+          completion_tokens: res.completion_tokens + retryRes.completion_tokens,
+          cost_usd: res.cost_usd + retryRes.cost_usd,
+        };
+      }
+
+      let nextCode = res.data.module_code;
+      let nextExtractionPrompt = res.data.extraction_system_prompt;
       modelUsed = res.model;
       inTok = res.prompt_tokens;
       outTok = res.completion_tokens;
       cost = res.cost_usd;
+
+      const structural = await this.applyStructuralRepairIfNeeded({
+        order,
+        mold,
+        tools: tools ?? [],
+        prompts,
+        implRouteModel: implRoute.model,
+        gateway,
+        workerCode: nextCode,
+        extractionPrompt: nextExtractionPrompt,
+      });
+      nextCode = structural.workerCode;
+      nextExtractionPrompt = structural.extractionPrompt;
+      inTok += structural.promptTokens;
+      outTok += structural.completionTokens;
+      cost += structural.costUsd;
+
+      this.writeAndValidateSyntax(
+        workerPath,
+        nextCode,
+        mold,
+        nextExtractionPrompt
+      );
     } catch (err) {
       log.warn("Builder repair failed", {
         error: err instanceof Error ? err.message : String(err),
@@ -441,15 +484,162 @@ export class BuilderService {
     return sha;
   }
 
-  private findStructuralDefects(
+  private async applyStructuralRepairIfNeeded(params: {
+    order: OrderRecord;
+    plan?: WorkerPlan;
+    mold: MoldSpec;
+    tools: WorldToolDefinition[];
+    prompts: BuilderPromptsConfig;
+    implRouteModel: string;
+    gateway: Record<string, unknown> | null;
+    workerCode: string;
+    extractionPrompt: string;
+  }): Promise<{
+    workerCode: string;
+    extractionPrompt: string;
+    promptTokens: number;
+    completionTokens: number;
+    costUsd: number;
+  }> {
+    let { workerCode, extractionPrompt } = params;
+    let totalPromptTokens = 0;
+    let totalCompletionTokens = 0;
+    let totalCostUsd = 0;
+    let forceAlternate = false;
+
+    for (let pass = 0; pass < 3; pass++) {
+      const structuralDefects = this.findStructuralDefects(workerCode, params.mold, params.tools);
+      if (structuralDefects.length === 0) {
+        break;
+      }
+      log.warn("Generated worker failed pre-gate structural checks; requesting expansion", {
+        pass: pass + 1,
+        defects: structuralDefects,
+      });
+      const defectsPayload = [
+        ...structuralDefects.map((details, idx) => ({
+          case_id: `PRE-${pass + 1}-${idx + 1}`,
+          rule_ids: params.mold.rules.map((r) => r.id),
+          title: "Fix pre-gate structural invariant before Examiner",
+          details,
+        })),
+        ...(forceAlternate
+          ? [
+              {
+                case_id: "ZERO-DIFF",
+                rule_ids: params.mold.rules.map((r) => r.id),
+                title: "Previous expansion returned unchanged code",
+                details:
+                  "CRITICAL: Your last pass returned IDENTICAL code. You MUST actively rewrite the offending lines listed above.",
+              },
+            ]
+          : []),
+      ];
+      const expanded = await this.llm.generateJson({
+        runId: params.order.run_id,
+        stage: "implement_repair",
+        gatewayOverride: params.gateway,
+        modelOverride: forceAlternate
+          ? (this.config.geminiFallbackModels?.[0] ?? params.implRouteModel)
+          : params.implRouteModel,
+        schema: GeneratedWorkerCodeSchema,
+        systemPrompt: `${params.prompts.implementSystemPrompt}\n\n${params.prompts.repairSystemPrompt}`,
+        userPrompt: JSON.stringify({
+          mold: params.mold,
+          ...(params.plan ? { plan: params.plan } : {}),
+          tools: params.tools.map((t) => ({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.inputSchema,
+          })),
+          current_worker_code: workerCode,
+          examiner_failures: defectsPayload,
+        }),
+        timeoutMs: 60000,
+        ...(forceAlternate ? { temperature: 0.25, preferAlternateModel: true } : {}),
+      });
+      if (typeof expanded.data.extraction_system_prompt === "string") {
+        extractionPrompt = expanded.data.extraction_system_prompt;
+      }
+      const returnedCode =
+        typeof expanded.data.module_code === "string" && expanded.data.module_code.trim()
+          ? expanded.data.module_code
+          : "";
+      if (returnedCode && returnedCode.trim() !== workerCode.trim()) {
+        workerCode = returnedCode;
+      }
+      // Whenever structural defects persist after Pass 1, escalate to alternate model + temperature
+      forceAlternate = true;
+      totalPromptTokens += expanded.prompt_tokens;
+      totalCompletionTokens += expanded.completion_tokens;
+      totalCostUsd += expanded.cost_usd;
+    }
+
+    return {
+      workerCode,
+      extractionPrompt,
+      promptTokens: totalPromptTokens,
+      completionTokens: totalCompletionTokens,
+      costUsd: totalCostUsd,
+    };
+  }
+
+  findStructuralDefects(
     code: string,
     mold: MoldSpec,
     tools: WorldToolDefinition[]
   ): string[] {
     const defects: string[] = [];
-    if (/\/\/\s*\.\.\.|additional logic goes here|logic goes here|\/\/\s*Handle\s+.+\shere\b|\/\/\s*TODO\b/i.test(code)) {
+    if (
+      /\/\/.*(?:\bTODO\b|goes\s+here|\.\.\.|additional\s+logic|Handle\s+.+\s+(?:here|logic)|Lookup\s+.+\s+if\s+necessary|Execute\s+the\s+(?:saved|approved)\s+action)/i.test(
+        code
+      )
+    ) {
       defects.push(
         "Replace placeholder comments with complete executable JS branches for every rule in mold.rules."
+      );
+    }
+    if (
+      /new\s+Date\s*\([^)]*cutoff|cutoffDate\.toISOString|cutoffTime\.toISOString/i.test(code)
+    ) {
+      defects.push(
+        "NEVER pass cutoff strings (like 'sun 18:00') into new Date(...) or call .toISOString() — that throws RangeError: Invalid time value!"
+      );
+    }
+    if (
+      /\b(?:input\.virtual_now|virtualNow)\.(?:getUTC\w*|getFullYear|getMonth|getDate|getDay|getHours|getMinutes|getTime|toISOString)\s*\(/i.test(
+        code
+      )
+    ) {
+      defects.push(
+        "input.virtual_now is an ISO string, NOT a Date object! Wrap new Date(input.virtual_now) before calling .getUTCHours()/.getDay()/etc."
+      );
+    }
+    if (
+      /complaint_type\s*===\s*['"](?:missing|spoiled)['"]\s*&&\s*(?:extraction\.)?(?:requested_amount_cents|meal_price_cents)\s*>\s*0/.test(
+        code
+      )
+    ) {
+      defects.push(
+        "Do NOT require requested_amount_cents > 0 inside the missing/spoiled complaint condition; customer text often omits dollar prices, so compute fallback amount from order lines/remaining (orders_get / payments_get)."
+      );
+    }
+    const optionalAliases = Array.from(
+      code.matchAll(
+        /\b(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*(?:ticket|order|payload|extraction|sub|subscription|customer)(?:\?\.|\.)[a-zA-Z0-9_]+\s*;/g
+      )
+    ).map((m) => m[1]);
+    const hasUnsafeAliasCall = optionalAliases.some((alias) =>
+      new RegExp(`\\b${alias}\\.(?:toLowerCase|toUpperCase|trim|split)\\s*\\(`).test(code)
+    );
+    if (
+      hasUnsafeAliasCall ||
+      /\b(?:ticket|order|payload|extraction|sub|subscription|customer)\.[a-zA-Z0-9_]+\.(?:toLowerCase|toUpperCase|trim|split)\s*\(/.test(
+        code
+      )
+    ) {
+      defects.push(
+        "Never call .toLowerCase()/.toUpperCase()/.trim() directly on optional ticket/order/payload/extraction fields or unguarded aliases; always wrap with String(val || '').toLowerCase() or use val?.toLowerCase()."
       );
     }
     if (!/policy_override/.test(code)) {
@@ -463,14 +653,28 @@ export class BuilderService {
     if (/\bctx\.virtual_now\b/.test(code)) {
       defects.push("ctx.virtual_now is undefined; always read input.virtual_now.");
     }
+    if (/\bctx\.extraction_system_prompt\b/.test(code)) {
+      defects.push(
+        "ctx.extraction_system_prompt is undefined; pass a literal JSON-schema prompt string directly to ctx.extractJson('ticket_extract', '...', text)."
+      );
+    }
+    if (
+      /if\s*\([^\n;{}]*!\s*cutoff[a-zA-Z0-9_]*[^\n;{}]*\)\s*\{[\s\S]{0,180}['"]rejected['"]/i.test(
+        code
+      )
+    ) {
+      defects.push(
+        "NEVER return status: 'rejected' when cutoffTime or delivery_day metadata is missing/after cutoff; execute subscription_skip cleanly (post-cutoff applies to next delivery week)!"
+      );
+    }
     if (/\bdiffDays\s*\([^)]*(?:\bweek\b|cutoff)/i.test(code)) {
       defects.push(
         "Never pass an ISO week ('2026-W50') or cutoff time string to ctx.diffDays(fromIso, toIso); compare weekday/time cleanly using input.virtual_now and avoid defaulting undefined cutoffs to rejected."
       );
     }
-    if (/cutoffs?\.[a-z]+_1\d{3}/i.test(code)) {
+    if (/cutoff(?:Map|s)?\.(?:[a-z]+_1\d{3}|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(code)) {
       defects.push(
-        "Do not invent fields like cutoffs.wednesday_1800_utc; inspect (res.cutoffs || res) keys dynamically (e.g. tue, thu, sat) and only reject when an actual parsed cutoff is exceeded."
+        "Do not invent cutoff keys like cutoffMap.wednesday or cutoffs.wednesday_1800_utc; inspect (res.cutoffs || res) keys dynamically (e.g. tue, thu, sat) and NEVER reject when cutoff metadata is undefined."
       );
     }
     if (/extraction\.intent\s*===\s*['"]skip['"]/.test(code) && !/extraction\.skip/.test(code)) {
@@ -497,12 +701,53 @@ export class BuilderService {
 
     const toolNames = new Set(tools.map((t) => t.name));
     const moldRulesText = JSON.stringify(mold.rules);
+    if (
+      /\boffice-\b/i.test(moldRulesText) &&
+      !/\b(?:order|ord|orderInfo|paymentsRes|payment)\??\.customer_id\b/.test(code)
+    ) {
+      defects.push(
+        "Check customer_id from the fetched order/payment record as well as ticket (const customerId = String(order?.customer_id || paymentsRes?.customer_id || ticket?.customer_id || '')), and gate ALL office- actions (credits, refunds, address/box changes) through teamchat_request_approval BEFORE executing!"
+      );
+    }
+    if (
+      /\b(?:missing|spoiled)\b/i.test(moldRulesText) &&
+      toolNames.has("orders_get") &&
+      !/\borders_get\b/.test(code)
+    ) {
+      defects.push(
+        "Fetch orders_get({ order_id: orderId }) when handling orders so you can check order.customer_id and authoritative item/line/remaining amounts when customer text omits a dollar price!"
+      );
+    }
+    if (
+      /\borders_update_address\b/.test(code) &&
+      /\bnew_address\b/.test(code) &&
+      !/typeof\s+[^&|;\n]*new_address[^=]*===\s*['"]string['"]/i.test(code)
+    ) {
+      defects.push(
+        "Validate typeof extraction?.new_address === 'string' && !/^(true|false|null)$/i.test(extraction.new_address.trim()) BEFORE calling orders_update_address (so boolean true never sends address: true); if missing street address, ask via helpdesk_reply and return handled."
+      );
+    }
+    if (
+      /\b(?:subscription_skip|subscription_pause|subscription_cancel|subscription_swap)\b/.test(code) &&
+      /\borders_get\b/.test(code) &&
+      !/\border\??\.subscription_id\b/.test(code)
+    ) {
+      defects.push(
+        "Also resolve subscriptionId from order?.subscription_id (after orders_get), not only ticket/payload."
+      );
+    }
+    if (/return\s*\{\s*status\s*:\s*['"]rejected['"]\s*,\s*summary\s*:\s*['"]No actionable intent/i.test(code)) {
+      defects.push(
+        "Do NOT return status: 'rejected' as a catch-all fallback for inquiries or unmatched tickets; reply helpfully and return status: 'handled'."
+      );
+    }
     const expectedTools: Array<[string, boolean]> = [
       ["subscription_skip", /\bskip\b|subscription_skip/i.test(moldRulesText)],
       ["subscription_pause", /\bpause\b|subscription_pause/i.test(moldRulesText)],
       ["subscription_cancel", /\bcancel\b|subscription_cancel/i.test(moldRulesText)],
       ["subscription_swap", /\bswap\b|subscription_swap/i.test(moldRulesText)],
       ["orders_update_address", /\baddress\b|orders_update_address/i.test(moldRulesText)],
+      ["helpdesk_merge", /\b(?:merge|duplicate)\b|helpdesk_merge/i.test(moldRulesText)],
       ["kitchen_file_packing_report", /\bpacking report\b|kitchen_file_packing_report/i.test(moldRulesText)],
       ["teamchat_request_approval", (mold.approval_threshold_minor ?? 0) > 0 || /\bapproval\b/i.test(moldRulesText)],
       ["payments_issue_credit", /\bcredit\b|payments_issue_credit/i.test(moldRulesText)],
