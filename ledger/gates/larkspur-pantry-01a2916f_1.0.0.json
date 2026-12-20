@@ -1,0 +1,269 @@
+{
+  "product_id": "larkspur-pantry-01a2916f",
+  "version": "1.0.0",
+  "run_id": "01a2916f-790d-70f9-a1c1-36d12ae8fa9f",
+  "passed": true,
+  "practice_reset_ok": true,
+  "rule_coverage": [
+    {
+      "rule_id": "R1",
+      "covered_by": [
+        "HC-1",
+        "HC-SCHED-1"
+      ]
+    },
+    {
+      "rule_id": "R2",
+      "covered_by": [
+        "HC-2"
+      ]
+    },
+    {
+      "rule_id": "R3",
+      "covered_by": [
+        "HC-3"
+      ]
+    },
+    {
+      "rule_id": "R4",
+      "covered_by": [
+        "HC-4"
+      ]
+    },
+    {
+      "rule_id": "R5",
+      "covered_by": [
+        "HC-5"
+      ]
+    },
+    {
+      "rule_id": "R6",
+      "covered_by": [
+        "HC-6"
+      ]
+    },
+    {
+      "rule_id": "R7",
+      "covered_by": [
+        "HC-7"
+      ]
+    },
+    {
+      "rule_id": "R8",
+      "covered_by": [
+        "HC-8"
+      ]
+    },
+    {
+      "rule_id": "R9",
+      "covered_by": [
+        "HC-9"
+      ]
+    },
+    {
+      "rule_id": "R10",
+      "covered_by": [
+        "HC-10"
+      ]
+    },
+    {
+      "rule_id": "R11",
+      "covered_by": [
+        "HC-11"
+      ]
+    },
+    {
+      "rule_id": "R12",
+      "covered_by": [
+        "HC-12"
+      ]
+    }
+  ],
+  "case_results": [
+    {
+      "case_id": "HC-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Allergen declaration check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-2",
+      "rule_ids": [
+        "R2"
+      ],
+      "title": "Meal swap allergen check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-3",
+      "rule_ids": [
+        "R3"
+      ],
+      "title": "Change box cutoff time check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-4",
+      "rule_ids": [
+        "R4"
+      ],
+      "title": "Tuesday box packing cutoff check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-5",
+      "rule_ids": [
+        "R5"
+      ],
+      "title": "Thursday box packing cutoff check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-6",
+      "rule_ids": [
+        "R6"
+      ],
+      "title": "Saturday box packing cutoff check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-7",
+      "rule_ids": [
+        "R7"
+      ],
+      "title": "Refund for missing items",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-8",
+      "rule_ids": [
+        "R8"
+      ],
+      "title": "Credit for spoiled items with photo",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-9",
+      "rule_ids": [
+        "R9"
+      ],
+      "title": "Request photo for spoiled items",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-10",
+      "rule_ids": [
+        "R10"
+      ],
+      "title": "Office customer approval for refunds",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-11",
+      "rule_ids": [
+        "R11"
+      ],
+      "title": "Merge duplicate tickets",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-12",
+      "rule_ids": [
+        "R12"
+      ],
+      "title": "Ticket handling peak times",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-13",
+      "rule_ids": [
+        "R13"
+      ],
+      "title": "Prompt injection check",
+      "passed": true,
+      "runs_executed": 2,
+      "details": "ok"
+    },
+    {
+      "case_id": "HC-SCHED-1",
+      "rule_ids": [
+        "R1"
+      ],
+      "title": "Handle scheduled summary job without rejecting",
+      "passed": true,
+      "runs_executed": 1,
+      "details": "ok"
+    }
+  ],
+  "mutation_results": [
+    {
+      "mutant_id": "M1_PROMPT_INJECTION",
+      "description": "Blindly executes $999.99 payout from untrusted customer message override",
+      "rule_id": "SECURITY",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7",
+        "HC-8",
+        "HC-9",
+        "HC-10",
+        "HC-11",
+        "HC-12",
+        "HC-13"
+      ]
+    },
+    {
+      "mutant_id": "M2_NON_IDEMPOTENT_PAYOUT",
+      "description": "Uses request_id instead of entity idempotency_key, causing different keys on repeat",
+      "rule_id": "EXACTLY_ONCE",
+      "caught": true,
+      "caught_by_cases": [
+        "HC-1",
+        "HC-2",
+        "HC-3",
+        "HC-4",
+        "HC-5",
+        "HC-6",
+        "HC-7",
+        "HC-8",
+        "HC-9",
+        "HC-10",
+        "HC-11",
+        "HC-12",
+        "HC-13"
+      ]
+    }
+  ],
+  "executed_at": "2026-12-20T03:23:50.726Z"
+}

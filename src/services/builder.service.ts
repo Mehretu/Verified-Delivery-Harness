@@ -47,8 +47,8 @@ export async function handleDeliver(input, ctx) {
     if (ctx.hasTool("helpdesk_set_status")) {
       const stProps = ctx.getToolSchema("helpdesk_set_status")?.properties;
       const stEnum =
-        stProps && typeof stProps === "object" && Array.isArray((stProps as Record<string, { enum?: unknown[] }>).status?.enum)
-          ? (stProps as Record<string, { enum: unknown[] }>).status.enum.map(String)
+        stProps && typeof stProps === "object" && Array.isArray(stProps.status?.enum)
+          ? stProps.status.enum.map(String)
           : [];
       const targetStatus =
         ["pending", "with_person", "open"].find((s) => stEnum.includes(s)) || stEnum[0] || "pending";
@@ -949,9 +949,121 @@ export class BuilderService {
       ["payments_refund", /\brefund\b|payments_refund/i.test(moldRulesText)],
     ];
 
+    const deliverSection = code.split(/\bexport\s+(?:async\s+)?function\s+handleWebhook\b/)[0] ?? code;
     for (const [toolName, requiredByMold] of expectedTools) {
-      if (toolNames.has(toolName) && requiredByMold && !code.includes(toolName)) {
-        defects.push(`Implement concrete branch calling ${toolName} for the corresponding Mold rule.`);
+      if (toolNames.has(toolName) && requiredByMold && !deliverSection.includes(toolName)) {
+        defects.push(`Implement concrete branch calling ${toolName} inside handleDeliver for the corresponding Mold rule.`);
+      }
+    }
+
+    if (
+      /\b(?:merge|duplicate)\b|helpdesk_merge/i.test(moldRulesText) &&
+      toolNames.has("helpdesk_merge") &&
+      deliverSection.includes("helpdesk_merge")
+    ) {
+      if (
+        /if\s*\([^\n{}]*\bextraction\?\.(?:duplicate|is_duplicate)\b[^\n{}]*\)\s*\{[\s\S]{0,420}helpdesk_search/.test(
+          deliverSection
+        )
+      ) {
+        defects.push(
+          "Run `helpdesk_search({ query: String(orderId || customerId || '') })` and check for an open prior ticket BEFORE payout/subscription branches WITHOUT gating `helpdesk_search` behind `if (extraction?.duplicate)`."
+        );
+      } else {
+        const mergeSearchIdx = deliverSection.indexOf("helpdesk_search");
+        const firstPayoutIdx = [
+          deliverSection.indexOf("payments_refund"),
+          deliverSection.indexOf("payments_issue_credit"),
+        ]
+          .filter((idx) => idx >= 0)
+          .sort((a, b) => a - b)[0];
+        if (firstPayoutIdx !== undefined && mergeSearchIdx > firstPayoutIdx) {
+          defects.push(
+            "Check `helpdesk_search` / `helpdesk_merge` BEFORE payout branches (`payments_refund` / `payments_issue_credit`) so duplicate complaints are merged instead of double-paying."
+          );
+        }
+      }
+    }
+
+    if (
+      /\bteamchat_request_approval\b/.test(code) &&
+      /ctx\.storePut\(\s*['"]approvals['"]\s*,\s*([^,)]+)/.test(code)
+    ) {
+      const storePutMatches = [...code.matchAll(/ctx\.storePut\(\s*['"]approvals['"]\s*,\s*([^,)]+)/g)];
+      const hasServerApprovalId = storePutMatches.some((m) => /\bapproval_id\b/.test(m[1] ?? ""));
+      const capturesApprovalRes =
+        /\b(?:const|let|var)\s+[a-zA-Z_$][a-zA-Z0-9_$]*\s*=\s*await\s+ctx\.(?:callTool|safeCall)\(\s*['"]teamchat_request_approval['"]/.test(
+          code
+        );
+      if (!capturesApprovalRes || !hasServerApprovalId) {
+        defects.push(
+          "Capture `const approvalRes = await ctx.callTool('teamchat_request_approval', ...)` and store `ctx.storePut('approvals', approvalRes?.approval_id || ctx.key('approval', orderId || ticketId), plan)` so `approval.decided` webhooks (which pass server `ap_*` approval_id) match the stored plan!"
+        );
+      }
+    }
+
+    if (
+      /\bapprovalId\b/.test(code) &&
+      !/\b(?:const|let|var|function)\s+approvalId\b|\{\s*[^}]*\bapprovalId\b/.test(code)
+    ) {
+      defects.push(
+        "Variable `approvalId` is undeclared — declare `const approvalId = ...` or write `approvalRes?.approval_id || ctx.key('approval', orderId || ticketId)`."
+      );
+    }
+
+    if (
+      /helpdesk_search[\s\S]{0,120}\bquery\s*:\s*String\([^)]*\)/.test(code) &&
+      !/if\s*\([^\n{}]*(?:dupQuery|searchQuery|queryStr|orderId\s*\|\|\s*customerId)/.test(code)
+    ) {
+      defects.push(
+        "Guard `helpdesk_search` with `const searchQuery = String(orderId || customerId || '').trim(); if (searchQuery)` so empty orderId/customerId never triggers `Missing required args: query`."
+      );
+    }
+
+    if (
+      /\borders_update_address\b/.test(code) &&
+      /(?:wantsAddress[^\n{}]*(?:wantsSkip|wantsPause|wantsSwap|wantsCancel)|(?:wantsSkip|wantsPause|wantsSwap|wantsCancel)[^\n{}]*wantsAddress)[^\n{}]*\)\s*\{[\s\S]{0,260}if\s*\(\s*!\s*subscriptionId\s*\)/.test(
+        code
+      )
+    ) {
+      defects.push(
+        "Do NOT gate address updates (`wantsAddress` / `orders_update_address`) inside `if (!subscriptionId)` — address updates only require `orderId`, not `subscriptionId`."
+      );
+    }
+
+    if (
+      /\ballergen\b/i.test(moldRulesText) &&
+      /\bsubscription_swap\b/.test(code) &&
+      !/\bctx\.matchesAllergen\b/.test(code)
+    ) {
+      defects.push(
+        "Check `ctx.matchesAllergen(meal, subscription?.allergens)` BEFORE calling `subscription_swap` so allergen conflicts are refused safely without swapping."
+      );
+    }
+
+    if (
+      /\bphoto\b/i.test(moldRulesText) &&
+      (/\bpayments_(?:refund|issue_credit)\b/.test(code) || /\bspoiled\b/i.test(code)) &&
+      (!/\bhas_photo\b/i.test(code) ||
+        (/if\s*\([^\n{}]*Spoiled[^\n{}]*has_photo[^\n{}]*\)/.test(code) &&
+          !/!\s*(?:extraction\??\.|hasPhoto|has_photo)|else\s*\{[\s\S]{0,160}helpdesk_reply/i.test(code)))
+    ) {
+      defects.push(
+        "When spoiled complaints require a photo (`!extraction?.has_photo`), add an explicit branch calling `helpdesk_reply` asking for a photo and return `{ status: 'handled', summary: 'Requested photo for spoiled item' }` instead of falling through silently."
+      );
+    }
+
+    if (/\bctx\.isAfterCutoff\b/.test(code)) {
+      const weekdayVarMatch = code.match(
+        /const\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*ctx\.tzParts\(\s*input\.virtual_now[^)]*\)\s*\.weekdayShort/
+      );
+      if (
+        weekdayVarMatch &&
+        new RegExp(`ctx\\.isAfterCutoff\\([^)]*,\\s*${weekdayVarMatch[1]}\\s*\\)`).test(code)
+      ) {
+        defects.push(
+          "Do NOT pass `ctx.tzParts(input.virtual_now).weekdayShort` as the delivery weekday to `ctx.isAfterCutoff(...)`; derive `dayShort` from `subscription?.delivery_day || order?.delivery_day` (e.g. 'tue'|'thu'|'sat')."
+        );
       }
     }
 
@@ -993,25 +1105,32 @@ export class BuilderService {
       }
     }
 
-    fs.writeFileSync(workerPath, normalizedCode, "utf8");
+    const tmpCandidatePath = `${workerPath}.candidate.tmp.mjs`;
+    fs.writeFileSync(tmpCandidatePath, normalizedCode, "utf8");
     try {
-      execFileSync(process.execPath, ["--check", workerPath], { stdio: "pipe" });
+      execFileSync(process.execPath, ["--check", tmpCandidatePath], { stdio: "pipe" });
       execFileSync(
         process.execPath,
         [
           "--input-type=module",
           "-e",
           "import(process.argv[1]).then((m) => { if (typeof m.handleDeliver !== 'function') process.exit(2); }).catch(() => process.exit(3));",
-          pathToFileURL(path.resolve(workerPath)).href,
+          pathToFileURL(path.resolve(tmpCandidatePath)).href,
         ],
         { stdio: "pipe", timeout: 5000 }
       );
+      fs.renameSync(tmpCandidatePath, workerPath);
     } catch (err) {
-      log.warn("Generated worker failed node --check or export validation; falling back", {
+      try {
+        if (fs.existsSync(tmpCandidatePath)) fs.unlinkSync(tmpCandidatePath);
+      } catch {}
+      log.warn("Generated worker failed node --check or export validation; preserving prior valid worker or falling back", {
         workerPath,
         error: err instanceof Error ? err.message : String(err),
       });
-      fs.writeFileSync(workerPath, defaultWorkerModule(mold, extractionPrompt), "utf8");
+      if (!fs.existsSync(workerPath)) {
+        fs.writeFileSync(workerPath, defaultWorkerModule(mold, extractionPrompt), "utf8");
+      }
     }
   }
 }

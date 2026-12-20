@@ -234,7 +234,7 @@ export class ExaminerService {
             tools: tools.map((t) => ({ name: t.name, inputSchema: t.inputSchema })),
           }),
         }),
-        timeoutMs: 45000,
+        timeoutMs: 90000,
       });
       suite = res.data;
       modelUsed = res.model;

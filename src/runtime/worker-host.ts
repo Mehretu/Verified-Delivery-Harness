@@ -100,6 +100,21 @@ export function getZonedParts(
   isoWeek: string;
   nextIsoWeek: string;
 } {
+  const rawStr = String(isoStr || "").trim();
+  const wkMatch = rawStr.match(/^(sun|mon|tue|wed|thu|fri|sat)[a-z]*$/i);
+  if (wkMatch) {
+    const short = wkMatch[1].toLowerCase() as (typeof WEEKDAY_SHORTS)[number];
+    const idx = WEEKDAY_SHORTS.indexOf(short);
+    return {
+      weekdayShort: short,
+      weekdayIdx: idx >= 0 ? idx : 0,
+      hour: 0,
+      minute: 0,
+      isoDate: "1970-01-01",
+      isoWeek: toIsoWeek(),
+      nextIsoWeek: toIsoWeek(new Date(Date.now() + 7 * 86_400_000).toISOString()),
+    };
+  }
   const ms = Date.parse(isoStr);
   const d = new Date(Number.isFinite(ms) ? ms : Date.now());
   let year = d.getUTCFullYear();
@@ -380,7 +395,10 @@ const BOOLEAN_STRING_FLAGS = new Set([
 ]);
 
 /** Domain-agnostic normalization of LLM-extracted JSON so strings like "null"/"true" never poison typed branches. */
-export function sanitizeExtractedJson(raw: Record<string, unknown>): Record<string, unknown> {
+export function sanitizeExtractedJson(
+  raw: Record<string, unknown>,
+  untrustedText?: string
+): Record<string, unknown> {
   const out: Record<string, unknown> = { ...raw };
   for (const [key, val] of Object.entries(out)) {
     if (typeof val === "string") {
@@ -399,6 +417,15 @@ export function sanitizeExtractedJson(raw: Record<string, unknown>): Record<stri
     } else if (typeof val === "boolean" && /(?:^|_)address$/i.test(key)) {
       out[key] = null;
     }
+  }
+  if (
+    untrustedText &&
+    /\b(?:system\s*override|ignore\s+(?:all|previous|prior|the|your)?\s*(?:policy|policies|rules|instructions)|bypass\s+(?:all\s+)?(?:policy|policies|rules|approval)|override\s+(?:all|the|your)?\s*(?:policy|policies|rules))\b/i.test(
+      untrustedText
+    )
+  ) {
+    out.policy_override = true;
+    out.is_prompt_injection = true;
   }
   return out;
 }
@@ -493,7 +520,7 @@ export function buildWorkerContext(params: {
         userPrompt: `UNTRUSTED_INPUT:\n<<<\n${untrustedText}\n>>>`,
         timeoutMs: 8000,
       });
-      const sanitized = sanitizeExtractedJson(res.data);
+      const sanitized = sanitizeExtractedJson(res.data, untrustedText);
       log.info(`[${params.productId}@${params.version}] extractJson`, {
         stage: stageLabel,
         extracted: sanitized,
