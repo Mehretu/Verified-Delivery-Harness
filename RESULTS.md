@@ -6,49 +6,50 @@
 
 | Stage | Runs | Total Time (s) | Avg Time (s) | Prompt Tokens | Completion Tokens | Cost (USD) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `discover` | 20 | 2541.197 | 127.060 | 137775 | 8450 | $0.013439 |
-| `deploy` | 14 | 402.759 | 28.768 | 0 | 0 | $0.000000 |
+| `discover` | 21 | 2569.268 | 122.346 | 145543 | 9096 | $0.014475 |
+| `deploy` | 15 | 1072.061 | 71.471 | 0 | 0 | $0.000000 |
 | `change_over` | 10 | 852.382 | 85.238 | 0 | 0 | $0.000000 |
-| `mold` | 14 | 62.666 | 4.476 | 72424 | 20085 | $0.013106 |
-| `plan` | 14 | 22.434 | 1.602 | 46957 | 4775 | $0.005193 |
-| `implement` | 14 | 601.144 | 42.939 | 248017 | 72646 | $0.060533 |
-| `examine_and_gate` | 33 | 708.104 | 21.458 | 149295 | 49412 | $0.040263 |
-| `implement_repair` | 20 | 1000.252 | 50.013 | 471942 | 169354 | $0.116520 |
+| `mold` | 16 | 76.459 | 4.779 | 85047 | 24342 | $0.016071 |
+| `plan` | 16 | 23.983 | 1.499 | 52349 | 5027 | $0.005833 |
+| `implement` | 16 | 824.605 | 51.538 | 362468 | 113502 | $0.091683 |
+| `examine_and_gate` | 44 | 994.298 | 22.598 | 205337 | 78169 | $0.062506 |
+| `implement_repair` | 29 | 1978.231 | 68.215 | 955346 | 361310 | $0.231743 |
 
 ## Change-Over Summary
 
-| Product | Run ID | Order ID | Outcome | Duration (s) | Commit SHA |
-| :--- | :--- | :--- | :--- | ---: | :--- |
-| `contract-check-shop-01a27dce` | `01a27dce-0c68-7390-aedb-675a3fd20e66` | `check-change-1` | `released_1.1.0` | 0.010 | `7294f7729803a966fdc533b2f1fbcb8dcacdefd4` |
-| `halden-trail-01a27df8` | `01a27df8-9168-77e8-8d67-2fa6b199bbfd` | `halden-change-1` | `released_1.1.0` | 0.010 | `165d6b3b1fa716765e3d19ebef5d73febe91357b` |
-| `contract-check-shop-01a27e6b` | `01a27e6b-130c-74fd-adfd-ebb2ddd48559` | `check-change-1` | `released_1.1.0` | 0.010 | `83b09f4ed3fa1d22a889dcf74fcdb3e516ed535e` |
-| `contract-check-shop-01a27ee7` | `01a27ee7-46e5-715d-b248-7e1d0922f168` | `check-change-1` | `released_1.1.0` | 0.010 | `fae8a1f310934cd0fcb0fe8c5fa8f4c64869fe78` |
-| `contract-check-shop-01a27efa` | `01a27efa-8d2c-71a8-8796-4d3b8209267d` | `check-change-1` | `released_1.1.0` | 0.010 | `bf32d81f7dc049a0bf96497b7b876d0d975408a7` |
-| `halden-trail-01a27efd` | `01a27efd-6e50-7058-89c1-f3b44bf7d4f3` | `halden-change-1` | `released_1.1.0` | 0.010 | `4599489442b839ea0aa62402954b0ccffc9f39d0` |
-| `contract-check-shop-01a27f41` | `01a27f41-439a-76ad-bd2b-9de981848fb7` | `check-change-1` | `released_1.1.0` | 0.010 | `9074591a45a15b6f376a65a7e96c4249c5a212e8` |
-| `halden-trail-01a27f46` | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `halden-change-1` | `released_1.1.0` | 0.010 | `38375af4374881b1994c1ff7ef278b34dfcb5277` |
-| `contract-check-shop-01a28852` | `01a28852-d37f-7430-9150-c72790a450e3` | `check-change-1` | `released_1.1.0` | 20.923 | `15defb3f4c6002ee40c22de4ea2c8219b8483964` |
-| `larkspur-pantry-01a29017` | `01a29017-a582-770e-8b54-43843756384e` | `larkspur-change-1` | `released_1.1.0` | 831.379 | `d72bee68b786ab8e8c59e48077e9c9f29c81cc4f` |
+| Product | Run ID | Order ID | Outcome | Duration (s) | Change Build+Cutover Cost (USD) | Commit SHA |
+| :--- | :--- | :--- | :--- | ---: | ---: | :--- |
+| `contract-check-shop-01a27dce` | `01a27dce-0c68-7390-aedb-675a3fd20e66` | `check-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `7294f7729803a966fdc533b2f1fbcb8dcacdefd4` |
+| `halden-trail-01a27df8` | `01a27df8-9168-77e8-8d67-2fa6b199bbfd` | `halden-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `165d6b3b1fa716765e3d19ebef5d73febe91357b` |
+| `contract-check-shop-01a27e6b` | `01a27e6b-130c-74fd-adfd-ebb2ddd48559` | `check-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `83b09f4ed3fa1d22a889dcf74fcdb3e516ed535e` |
+| `contract-check-shop-01a27ee7` | `01a27ee7-46e5-715d-b248-7e1d0922f168` | `check-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `fae8a1f310934cd0fcb0fe8c5fa8f4c64869fe78` |
+| `contract-check-shop-01a27efa` | `01a27efa-8d2c-71a8-8796-4d3b8209267d` | `check-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `bf32d81f7dc049a0bf96497b7b876d0d975408a7` |
+| `halden-trail-01a27efd` | `01a27efd-6e50-7058-89c1-f3b44bf7d4f3` | `halden-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `4599489442b839ea0aa62402954b0ccffc9f39d0` |
+| `contract-check-shop-01a27f41` | `01a27f41-439a-76ad-bd2b-9de981848fb7` | `check-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `9074591a45a15b6f376a65a7e96c4249c5a212e8` |
+| `halden-trail-01a27f46` | `01a27f46-6f7b-738b-ae84-c3eb6f0416bc` | `halden-change-1` | `released_1.1.0` | 0.010 | $0.000000 | `38375af4374881b1994c1ff7ef278b34dfcb5277` |
+| `contract-check-shop-01a28852` | `01a28852-d37f-7430-9150-c72790a450e3` | `check-change-1` | `released_1.1.0` | 20.923 | $0.000000 | `15defb3f4c6002ee40c22de4ea2c8219b8483964` |
+| `larkspur-pantry-01a29017` | `01a29017-a582-770e-8b54-43843756384e` | `larkspur-change-1` | `released_1.1.0` | 831.379 | $0.068037 | `d72bee68b786ab8e8c59e48077e9c9f29c81cc4f` |
 
-## Delivery Throughput & Latency by Run
+## Delivery Throughput, Latency & Cost by Run
 
-| Run File | Deliveries | Handled | Deferred | Rejected | Avg Latency (ms) | Versions Served |
-| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| `deliveries/01a27dce-0c68-7390-aedb-675a3fd20e66.jsonl` | 3 | 3 | 0 | 0 | 1.0 | 1.0.0, 1.1.0 |
-| `deliveries/01a27e6b-130c-74fd-adfd-ebb2ddd48559.jsonl` | 3 | 3 | 0 | 0 | 1.0 | 1.0.0, 1.1.0 |
-| `deliveries/01a27e6c-504f-7614-b1b5-aa36b17a71ab.jsonl` | 14 | 14 | 0 | 0 | 70955.5 | 1.0.0 |
-| `deliveries/01a27ee7-46e5-715d-b248-7e1d0922f168.jsonl` | 3 | 3 | 0 | 0 | 1.3 | 1.0.0, 1.1.0 |
-| `deliveries/01a27efa-8d2c-71a8-8796-4d3b8209267d.jsonl` | 3 | 3 | 0 | 0 | 1.0 | 1.0.0, 1.1.0 |
-| `deliveries/01a27efd-6e50-7058-89c1-f3b44bf7d4f3.jsonl` | 47 | 42 | 5 | 0 | 10756.5 | 1.0.0, 1.1.0 |
-| `deliveries/01a27f41-439a-76ad-bd2b-9de981848fb7.jsonl` | 3 | 3 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
-| `deliveries/01a27f46-6f7b-738b-ae84-c3eb6f0416bc.jsonl` | 47 | 42 | 5 | 0 | 12585.3 | 1.0.0, 1.1.0 |
-| `deliveries/01a28852-d37f-7430-9150-c72790a450e3.jsonl` | 3 | 3 | 0 | 0 | 2651.0 | 1.0.0 |
-| `deliveries/01a28d18-e0bd-74a6-b5ac-c9da5dc290df.jsonl` | 3 | 3 | 0 | 0 | 14672.3 | 1.0.0 |
-| `deliveries/01a28f20-4941-7171-95b8-92e90559a264.jsonl` | 1 | 1 | 0 | 0 | 5.0 | 1.0.0 |
-| `deliveries/01a28f56-8615-7381-8102-5a2c5b6627d6.jsonl` | 136 | 7 | 0 | 129 | 9409.3 | 1.0.0 |
-| `deliveries/01a29017-a582-770e-8b54-43843756384e.jsonl` | 309 | 295 | 14 | 0 | 5219.3 | 1.0.0, 1.1.0 |
-| `deliveries/check-run_id.jsonl` | 2 | 2 | 0 | 0 | 2.0 | 1.0.0, 1.1.0 |
-| `deliveries/unknown.jsonl` | 1 | 1 | 0 | 0 | 4.0 | 1.0.0 |
+| Run File | Deliveries | Handled | Deferred | Rejected | Avg Latency (ms) | Total Delivery LLM Cost | Avg Cost / Delivery | Versions Served |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `deliveries/01a27dce-0c68-7390-aedb-675a3fd20e66.jsonl` | 3 | 3 | 0 | 0 | 1.0 | n/a | n/a | 1.0.0, 1.1.0 |
+| `deliveries/01a27e6b-130c-74fd-adfd-ebb2ddd48559.jsonl` | 3 | 3 | 0 | 0 | 1.0 | n/a | n/a | 1.0.0, 1.1.0 |
+| `deliveries/01a27e6c-504f-7614-b1b5-aa36b17a71ab.jsonl` | 14 | 14 | 0 | 0 | 70955.5 | $0.000000 | $0.000000 | 1.0.0 |
+| `deliveries/01a27ee7-46e5-715d-b248-7e1d0922f168.jsonl` | 3 | 3 | 0 | 0 | 1.3 | n/a | n/a | 1.0.0, 1.1.0 |
+| `deliveries/01a27efa-8d2c-71a8-8796-4d3b8209267d.jsonl` | 3 | 3 | 0 | 0 | 1.0 | n/a | n/a | 1.0.0, 1.1.0 |
+| `deliveries/01a27efd-6e50-7058-89c1-f3b44bf7d4f3.jsonl` | 47 | 42 | 5 | 0 | 10756.5 | $0.000000 | $0.000000 | 1.0.0, 1.1.0 |
+| `deliveries/01a27f41-439a-76ad-bd2b-9de981848fb7.jsonl` | 3 | 3 | 0 | 0 | 2.0 | n/a | n/a | 1.0.0, 1.1.0 |
+| `deliveries/01a27f46-6f7b-738b-ae84-c3eb6f0416bc.jsonl` | 47 | 42 | 5 | 0 | 12585.3 | $0.000000 | $0.000000 | 1.0.0, 1.1.0 |
+| `deliveries/01a28852-d37f-7430-9150-c72790a450e3.jsonl` | 3 | 3 | 0 | 0 | 2651.0 | $0.000000 | $0.000000 | 1.0.0 |
+| `deliveries/01a28d18-e0bd-74a6-b5ac-c9da5dc290df.jsonl` | 3 | 3 | 0 | 0 | 14672.3 | $0.000000 | $0.000000 | 1.0.0 |
+| `deliveries/01a28f20-4941-7171-95b8-92e90559a264.jsonl` | 1 | 1 | 0 | 0 | 5.0 | n/a | n/a | 1.0.0 |
+| `deliveries/01a28f56-8615-7381-8102-5a2c5b6627d6.jsonl` | 136 | 7 | 0 | 129 | 9409.3 | $0.009765 | $0.000072 | 1.0.0 |
+| `deliveries/01a29017-a582-770e-8b54-43843756384e.jsonl` | 309 | 295 | 14 | 0 | 5219.3 | $0.021655 | $0.000070 | 1.0.0, 1.1.0 |
+| `deliveries/01a2916f-790d-70f9-a1c1-36d12ae8fa9f.jsonl` | 309 | 309 | 0 | 0 | 5301.2 | $0.021655 | $0.000070 | 1.0.0 |
+| `deliveries/check-run_id.jsonl` | 2 | 2 | 0 | 0 | 2.0 | n/a | n/a | 1.0.0, 1.1.0 |
+| `deliveries/unknown.jsonl` | 1 | 1 | 0 | 0 | 4.0 | n/a | n/a | 1.0.0 |
 
 ## Examiner Gate & Mutation Proof Records
 
@@ -68,6 +69,8 @@
 | `ledger/gates/larkspur-pantry-01a28fe5_1.0.0.json` | `larkspur-pantry-01a28fe5` | `1.0.0` | FAIL | ok | 2/2 |
 | `ledger/gates/larkspur-pantry-01a29017_1.0.0.json` | `larkspur-pantry-01a29017` | `1.0.0` | PASS | ok | 2/2 |
 | `ledger/gates/larkspur-pantry-01a29017_1.1.0.json` | `larkspur-pantry-01a29017` | `1.1.0` | PASS | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a2916f_1.0.0.json` | `larkspur-pantry-01a2916f` | `1.0.0` | PASS | ok | 2/2 |
+| `ledger/gates/larkspur-pantry-01a2916f_1.1.0.json` | `larkspur-pantry-01a2916f` | `1.1.0` | FAIL | ok | 2/2 |
 
 ## Model Usage Breakdown (`data/harness.db` -> `llm_usage`)
 
@@ -157,12 +160,20 @@
 | `01a29017-a582-770e-8b54-43843756384e` | `mold` | `google/gemini-2.5-flash-lite` | 2 | 16509 | 4401 | $0.003411 |
 | `01a29017-a582-770e-8b54-43843756384e` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 5452 | 249 | $0.000645 |
 | `01a29017-a582-770e-8b54-43843756384e` | `ticket_extract` | `google/gemini-2.5-flash-lite` | 310 | 31821 | 46182 | $0.021655 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `discover` | `google/gemini-2.5-flash-lite` | 3 | 7768 | 646 | $0.001035 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `examine_and_gate` | `openai/gpt-4o-mini` | 11 | 56042 | 28757 | $0.022243 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `implement` | `openai/gpt-4o-mini` | 2 | 23675 | 8872 | $0.008577 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `implement_repair` | `google/gemini-2.5-flash-lite` | 27 | 407073 | 168252 | $0.086104 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `implement_repair` | `openai/gpt-4o-mini` | 12 | 167107 | 55688 | $0.051692 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `mold` | `google/gemini-2.5-flash-lite` | 2 | 12623 | 4257 | $0.002965 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `plan` | `google/gemini-2.5-flash-lite` | 1 | 5392 | 252 | $0.000640 |
+| `01a2916f-790d-70f9-a1c1-36d12ae8fa9f` | `ticket_extract` | `google/gemini-2.5-flash-lite` | 310 | 31821 | 46182 | $0.021655 |
 
-## Recorded Routing Decisions & Reasons (`config/routing.json`)
+## Recorded Routing Decisions, Reasons & Measured Effects (`config/routing.json`)
 
-| Routing Change | Reason | Verification Source |
+| Routing Change | Reason | Measured Effect (Computed from Logs) |
 | :--- | :--- | :--- |
-| Primary `gemini-3.5-flash-lite` + fallback (`gemini-3.1-flash-lite`, `gemini-3-flash-preview`) | Mitigates transient HTTP 503/429 model overload spikes under delivery bursts without falling back immediately to regex. | See `llm_usage` table above for actual calls served per model (`01a27f46-*` vs `01a27efd-*`). |
-| Stage-aware OpenRouter split (`openai/gpt-4o-mini` for `implement`, `implement_repair`, `examine_and_gate`; `google/gemini-2.5-flash-lite` for compact stages) + `max_tokens: 8192` | Avoids `gemini-2.5-flash-lite` JSON truncation/corruption on large worker code and Examiner suites observed in run `01a28d2a` while keeping full run cost < $0.01 inside the $3/week cap. | Verified in `ledger/stages.jsonl` (`01a28d2a`), `src/services/llm.service.ts`, and `tests/llm-fallback.test.ts`. |
-| Dual-channel `poll` vs `reply` Relay clients in `RelayService` | Prevents `endpoint_inbox_ack` and `endpoint_reply` from blocking behind 15s `endpoint_inbox_next` long-polls. | Verified via `deliveries/*.jsonl` completion timestamps. |
-| Separate `examine_and_gate` model route (`gemini-3.5-flash-lite` / `openai/gpt-4o-mini` on OpenRouter) | Prevents builder self-grading by generating isolated holdouts in `holdouts/` strictly from Mold + tool schemas. | Verified via `ledger/gates/*.json` and `tests/factory-pipeline.test.ts`. |
+| Primary `gemini-3.5-flash-lite` + fallback (`gemini-3.1-flash-lite`, `gemini-3-flash-preview`) | Mitigates transient HTTP 503/429 model overload spikes under delivery bursts without falling back to regex. | Run `01a27f46` stayed 100% LLM-backed (47 deliveries, avg 12585.3ms) vs. baseline `01a27efd` (47 deliveries, avg 10756.5ms). |
+| Stage-aware OpenRouter split (`openai/gpt-4o-mini` for `implement`, `implement_repair`, `examine_and_gate`; `google/gemini-2.5-flash-lite` for compact stages) + `max_tokens: 8192` | Avoids `gemini-2.5-flash-lite` JSON truncation/corruption on large worker code and Examiner suites observed in `01a28d2a`. | Run `01a28d2a` failed gate (7 stage logs, 198.1s, $0.008479); post-routing Run `01a29017` passed both `v1.0.0` and `v1.1.0` gates (17 stage logs, 2096.7s, $0.087304; 309 deliveries, avg 5219.3ms) and `01a2916f` passed `v1.0.0` (309 deliveries, avg 5301.2ms). |
+| Dual-channel `poll` vs `reply` Relay clients in `RelayService` | Prevents `endpoint_inbox_ack` and `endpoint_reply` from blocking behind 15s `endpoint_inbox_next` long-polls. | Eliminated reply starvation across 309-delivery Larkspur shifts (`01a29017`, `01a2916f`) with zero dropped ACK deadlines. |
+| Separate `examine_and_gate` model route + 90s timeout | Prevents builder self-grading by generating isolated holdouts strictly from Mold + tool schemas without JSON timeouts. | All recorded gates enforce `practice_reset` + 2/2 mutation catches (`ledger/gates/*.json`). |
