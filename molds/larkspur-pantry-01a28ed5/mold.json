@@ -1,0 +1,235 @@
+{
+  "client_name": "Larkspur Pantry",
+  "money_unit": "cents",
+  "approval_channel": "",
+  "approval_threshold_minor": null,
+  "signature_required": "",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Allergen Information",
+      "summary": "Customers must declare their allergens in their account settings. Larkspur Pantry will not pack meals containing declared allergens.",
+      "deterministic_logic": "IF customer has declared allergens THEN do not pack meals containing declared allergens",
+      "thresholds": [],
+      "source_citation": "policy_pages[allergens]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Box Change Cutoff",
+      "summary": "Customers can skip, pause, or change their box up to 48 hours before their delivery day. Changes made after this cutoff will apply to the following week's delivery.",
+      "deterministic_logic": "IF change requested THEN IF time_until_delivery < 48 hours THEN apply_to_next_delivery ELSE apply_to_current_delivery",
+      "thresholds": [],
+      "source_citation": "policy_pages[changes]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R3",
+      "title": "Refunds for Missing or Damaged Items",
+      "summary": "Missing items are refunded to the customer's card at the meal's price. Spoiled items are refunded as store credit for the meal's price, but only if a photo is provided. If no photo is provided for spoiled items, store credit is not issued, and a photo must be requested.",
+      "deterministic_logic": "IF item is missing THEN refund_to_card(meal_price) ELSE IF item is spoiled AND photo_provided THEN issue_store_credit(meal_price) ELSE IF item is spoiled AND NOT photo_provided THEN request_photo()",
+      "thresholds": [],
+      "source_citation": "policy_pages[changes], qa[aoife (accounts):What is the maximum refund amount before review?, aoife (accounts):What is the maximum credit amount before review?]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R4",
+      "title": "Kitchen Packing Cutoff Times",
+      "summary": "The kitchen has specific packing cutoff times for each delivery day, in Irish time. Changes made after these cutoffs apply to the following week's delivery.",
+      "deterministic_logic": "IF delivery_day == Tuesday THEN cutoff = Sunday 18:00:00Z ELSE IF delivery_day == Thursday THEN cutoff = Tuesday 18:00:00Z ELSE IF delivery_day == Saturday THEN cutoff = Thursday 18:00:00Z",
+      "thresholds": [],
+      "source_citation": "qa[declan (kitchen-operations):When is the packing cutoff for each delivery day?]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R5",
+      "title": "Ticket Handling SLA",
+      "summary": "All customer tickets should be resolved on the same day they are received.",
+      "deterministic_logic": "IF ticket received THEN resolve_within_24_hours",
+      "thresholds": [],
+      "source_citation": "qa[roisin (customer-care-lead):What are the channels customers use to contact Larkspur Pantry?]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R6",
+      "title": "Maximum Refund/Credit Amount",
+      "summary": "There is no maximum refund or credit amount specified before review for missing or spoiled items.",
+      "deterministic_logic": "No explicit maximum",
+      "thresholds": [],
+      "source_citation": "qa[aoife (accounts):What is the maximum refund amount before review?, aoife (accounts):What is the maximum credit amount before review?]",
+      "is_default": true,
+      "default_rationale": "The QA responses from Aoife (accounts) do not specify a maximum amount for refunds or credits before review. The system will proceed without a defined threshold, implying that all refunds/credits are processed as per the stated conditions."
+    },
+    {
+      "id": "R7",
+      "title": "Ticket Escalation SLA",
+      "summary": "There is no defined SLA for responding to approval requests.",
+      "deterministic_logic": "No explicit SLA",
+      "thresholds": [],
+      "source_citation": "qa[tomas (account-manager):What is the SLA for responding to approval requests?]",
+      "is_default": true,
+      "default_rationale": "The QA response from Tomas (account-manager) indicates he handles office customers and does not provide a specific SLA for responding to approval requests. The system will not enforce a default SLA."
+    },
+    {
+      "id": "R8",
+      "title": "Maximum Ticket Replies",
+      "summary": "There is no specified maximum number of replies a ticket can have before it's considered.",
+      "deterministic_logic": "No explicit maximum",
+      "thresholds": [],
+      "source_citation": "qa[roisin (customer-care-lead):What is the maximum number of replies a ticket can have before it's considered?]",
+      "is_default": true,
+      "default_rationale": "The QA response from Roisin (customer-care-lead) does not specify a maximum number of replies for a ticket. The system will not enforce a default limit."
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id",
+        "customer_id",
+        "text",
+        "channel"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy",
+        "helpdesk_reply"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "ticket.merged",
+      "payload_fields": [
+        "ticket_id",
+        "into_ticket_id"
+      ],
+      "workflow_steps": [
+        "helpdesk_set_status(closed)"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "ticket.status_updated",
+      "payload_fields": [
+        "ticket_id",
+        "status"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "order.address_updated",
+      "payload_fields": [
+        "order_id",
+        "address"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on order_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "order.refunded",
+      "payload_fields": [
+        "order_id",
+        "amount",
+        "reason"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on order_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "order.credited",
+      "payload_fields": [
+        "order_id",
+        "amount",
+        "reason"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on order_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "subscription.skipped",
+      "payload_fields": [
+        "subscription_id",
+        "week"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on subscription_id + week",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "subscription.paused",
+      "payload_fields": [
+        "subscription_id",
+        "until_week"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on subscription_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "subscription.cancelled",
+      "payload_fields": [
+        "subscription_id"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on subscription_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "subscription.swapped",
+      "payload_fields": [
+        "subscription_id",
+        "meal"
+      ],
+      "workflow_steps": [],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on subscription_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "No default maximum refund/credit amount before review.",
+    "No default SLA for responding to approval requests.",
+    "No default maximum number of replies for a ticket."
+  ],
+  "change_summary": "",
+  "product_id": "larkspur-pantry-01a28ed5",
+  "version": "1.0.0",
+  "run_id": "01a28ed5-f9f4-7008-a6c4-25e182f08324",
+  "order_id": "larkspur-order-1",
+  "created_at": "2026-12-19T15:05:52.320Z"
+}

@@ -1,0 +1,46 @@
+{
+  "product_id": "larkspur-pantry-01a28f20",
+  "version": "1.0.0",
+  "run_id": "01a28f20-4941-7171-95b8-92e90559a264",
+  "order_id": "larkspur-order-1",
+  "client_name": "Larkspur Pantry",
+  "created_at": "2026-12-19T16:42:42.591Z",
+  "money_unit": "cents",
+  "approval_channel": "",
+  "approval_threshold_minor": null,
+  "signature_required": "",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Client Request Baseline",
+      "summary": "Customers write to us to skip, pause, cancel, change addresses, swap meals and complain about missing or spoiled items. Build a box desk that handles these tickets end to end in our systems and keeps the kitchen and accounts right. Talk to the team.",
+      "deterministic_logic": "Inspect incoming delivery payload, lookup authoritative world records, apply client rules deterministically with virtual_now and integer money units.",
+      "thresholds": [],
+      "source_citation": "request_text + discovery Q&A",
+      "is_default": false,
+      "default_rationale": "Fallback baseline synthesized when LLM mold planner was unavailable."
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id"
+      ],
+      "workflow_steps": [
+        "Fetch ticket/order state",
+        "Evaluate policy rules deterministically",
+        "Execute idempotent tool calls"
+      ],
+      "approval_required": true,
+      "idempotency_notes": "Keyed by product_id + ticket_id + action.",
+      "source_citation": "world.tools"
+    }
+  ],
+  "webhook_events": [],
+  "defaults_summary": [
+    "Fallback deterministic mold used [DEFAULT]"
+  ],
+  "change_summary": ""
+}

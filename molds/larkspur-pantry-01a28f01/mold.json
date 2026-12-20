@@ -1,0 +1,217 @@
+{
+  "client_name": "Larkspur Pantry",
+  "money_unit": "cents",
+  "approval_channel": "#office-orders",
+  "approval_threshold_minor": null,
+  "signature_required": "The Larkspur Pantry team",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Customer support reply signature",
+      "summary": "Customer support replies should be signed 'The Larkspur Pantry team' and be short and warm.",
+      "deterministic_logic": "reply.signature = 'The Larkspur Pantry team'",
+      "thresholds": [],
+      "source_citation": "roisin Q2",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Customer support ticket merging",
+      "summary": "If a customer complains twice about the same box, merge the second ticket into the first and act only once.",
+      "deterministic_logic": "IF ticket.complaint_count > 1 THEN helpdesk_merge(ticket_id, into_ticket_id)",
+      "thresholds": [],
+      "source_citation": "roisin Q10",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R3",
+      "title": "Allergen handling",
+      "summary": "Customers must declare allergens in their account; meals containing declared allergens will not be packed.",
+      "deterministic_logic": "IF customer.allergens CONTAINS allergen THEN meal.contains(allergen) = false",
+      "thresholds": [],
+      "source_citation": "policy_pages[allergens]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R4",
+      "title": "Change box cutoff times",
+      "summary": "Changes to a box (skip, pause, swap) must be made before the packing cutoff time for that delivery day. Changes made after the cutoff apply to the following week's delivery. The cutoff times are: Tuesday boxes Sunday 18:00 Irish time, Thursday boxes Tuesday 18:00 Irish time, Saturday boxes Thursday 18:00 Irish time.",
+      "deterministic_logic": "IF virtual_now > kitchen_get_cutoffs(delivery_day) THEN change_applies_to_next_week = true",
+      "thresholds": [],
+      "source_citation": "declan Q4, declan Q16",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R5",
+      "title": "Refund missing items",
+      "summary": "Missing items are refunded to the customer's card at the meal's price.",
+      "deterministic_logic": "IF item.status = missing THEN payments_refund(order_id, meal_price)",
+      "thresholds": [],
+      "source_citation": "aoife Q4, aoife Q15",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R6",
+      "title": "Refund spoiled items with photo",
+      "summary": "Spoiled items are refunded as store credit for the meal's price, provided a photo is submitted.",
+      "deterministic_logic": "IF item.status = spoiled AND photo_provided = true THEN payments_issue_credit(order_id, meal_price)",
+      "thresholds": [],
+      "source_citation": "aoife Q4, aoife Q16, aoife Q18",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R7",
+      "title": "Handle spoiled items without photo",
+      "summary": "If spoiled items are reported without a photo, request a photo before processing any refund or credit.",
+      "deterministic_logic": "IF item.status = spoiled AND photo_provided = false THEN request_photo()",
+      "thresholds": [],
+      "source_citation": "aoife Q4, aoife Q18",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R8",
+      "title": "Office account refund/change approval",
+      "summary": "Any refund or change on an office order (customer IDs starting with 'office-') requires approval from the account manager in the #office-orders channel.",
+      "deterministic_logic": "IF order.customer_id STARTS WITH 'office-' THEN teamchat_request_approval(channel='#office-orders', subject=order_id, amount=refund_amount)",
+      "thresholds": [],
+      "source_citation": "tomas Q4, tomas Q9, tomas Q11, tomas Q14",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R9",
+      "title": "Address change for office accounts",
+      "summary": "Address changes for office accounts require approval from the account manager in the #office-orders channel.",
+      "deterministic_logic": "IF order.customer_id STARTS WITH 'office-' AND order.address_changed THEN teamchat_request_approval(channel='#office-orders', subject=order_id, amount=0)",
+      "thresholds": [],
+      "source_citation": "tomas Q11",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R10",
+      "title": "Refund/credit processing timeline",
+      "summary": "Refunds and store credits are processed by the accounts team.",
+      "deterministic_logic": "Process refunds and credits",
+      "thresholds": [],
+      "source_citation": "aoife Q12",
+      "is_default": true,
+      "default_rationale": "The specific timeline for processing refunds and credits was not explicitly stated, only that they 'went up this month in the accounts'."
+    },
+    {
+      "id": "R11",
+      "title": "Kitchen packing list changes",
+      "summary": "Address changes can cause late packing lists for the kitchen.",
+      "deterministic_logic": "IF order.address_changed THEN kitchen_packing_list.late = true",
+      "thresholds": [],
+      "source_citation": "declan Q11, declan Q17",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R12",
+      "title": "Ticket volume",
+      "summary": "Sunday evenings are the busiest time for helpdesk tickets, primarily concerning Monday deliveries and subscriptions.",
+      "deterministic_logic": "IF day_of_week = Sunday AND hour = 18:00-23:59 THEN ticket_volume = high",
+      "thresholds": [],
+      "source_citation": "roisin Q1, roisin Q15",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R13",
+      "title": "Ticket types",
+      "summary": "The majority of helpdesk tickets are for skips, pauses, and address changes, with a smaller number related to complaints.",
+      "deterministic_logic": "ticket.type IN ['skip', 'pause', 'address_change', 'complaint']",
+      "thresholds": [],
+      "source_citation": "roisin Q7",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R14",
+      "title": "Kitchen cutoff times",
+      "summary": "The kitchen has specific packing cutoff times for each delivery day in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00.",
+      "deterministic_logic": "kitchen_get_cutoffs()",
+      "thresholds": [],
+      "source_citation": "declan Q4, declan Q16",
+      "is_default": false,
+      "default_rationale": ""
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id",
+        "customer_id",
+        "text"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy",
+        "fetch subscription",
+        "check allergens",
+        "check cutoffs",
+        "check office account",
+        "process refund/credit",
+        "update ticket status"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "approval.decided",
+      "payload_fields": [
+        "approval_id",
+        "decision",
+        "ticket_id",
+        "order_id"
+      ],
+      "workflow_steps": [
+        "process approval decision"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "Money unit defaults to cents.",
+    "Refunds for missing items are processed to the customer's card.",
+    "Refunds for spoiled items require a photo and are issued as store credit.",
+    "Changes to subscriptions (skip, pause, swap) are subject to kitchen packing cutoff times.",
+    "Office account orders require specific approval for refunds and changes.",
+    "Customer support replies are signed 'The Larkspur Pantry team'.",
+    "Duplicate customer complaints about the same box are merged.",
+    "Allergens must be declared by the customer to be excluded from packing."
+  ],
+  "change_summary": "",
+  "product_id": "larkspur-pantry-01a28f01",
+  "version": "1.0.0",
+  "run_id": "01a28f01-6d01-709c-89f7-c942ecad73ed",
+  "order_id": "larkspur-order-1",
+  "created_at": "2026-12-19T15:55:17.947Z"
+}

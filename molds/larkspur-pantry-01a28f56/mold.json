@@ -1,0 +1,196 @@
+{
+  "client_name": "Larkspur Pantry",
+  "money_unit": "cents",
+  "approval_channel": "#accounts",
+  "approval_threshold_minor": 2000,
+  "signature_required": "The Larkspur Pantry team",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Customer support signature",
+      "summary": "Customer replies must be signed 'The Larkspur Pantry team' and kept short and warm.",
+      "deterministic_logic": "reply.signature = 'The Larkspur Pantry team'",
+      "thresholds": [],
+      "source_citation": "roisin Q2",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Handle duplicate tickets",
+      "summary": "If a customer complains twice about the same box, merge the second ticket into the first and act only once.",
+      "deterministic_logic": "IF ticket.complaint_count > 1 THEN helpdesk_merge(ticket_id, into_ticket_id=first_ticket_id)",
+      "thresholds": [],
+      "source_citation": "roisin Q7",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R3",
+      "title": "Refund approval for missing items over €20",
+      "summary": "Refunds for missing items over €20 require approval from Aoife in the #accounts channel.",
+      "deterministic_logic": "IF issue = 'missing_item' AND meal.price > 2000 THEN request_approval(channel='#accounts', subject=order.id, amount=meal.price)",
+      "thresholds": [
+        "cap: <= remaining paid"
+      ],
+      "source_citation": "request_text, aoife Q4",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R4",
+      "title": "Refund for missing items",
+      "summary": "Missing items are refunded to the customer's card at the meal's price.",
+      "deterministic_logic": "IF issue = 'missing_item' THEN payments_refund(amount=meal.price)",
+      "thresholds": [
+        "cap: <= remaining paid"
+      ],
+      "source_citation": "aoife Q4",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R5",
+      "title": "Credit for spoiled items with photo",
+      "summary": "Spoiled items with a photo are refunded as store credit to the card.",
+      "deterministic_logic": "IF issue = 'spoiled_item' AND photo_provided THEN payments_refund(amount=meal.price)",
+      "thresholds": [
+        "cap: <= remaining paid"
+      ],
+      "source_citation": "request_text, aoife Q5",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R6",
+      "title": "Credit for spoiled items without photo",
+      "summary": "Spoiled items without a photo are refunded as store credit for the meal's price.",
+      "deterministic_logic": "IF issue = 'spoiled_item' AND NOT photo_provided THEN payments_issue_credit(amount=meal.price)",
+      "thresholds": [
+        "cap: <= remaining paid"
+      ],
+      "source_citation": "aoife Q5",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R7",
+      "title": "Allergen handling",
+      "summary": "Customers must declare allergens in their account. Meals containing declared allergens will not be packed.",
+      "deterministic_logic": "IF meal.contains_allergen(customer.allergens) THEN exclude_meal",
+      "thresholds": [],
+      "source_citation": "policy_pages[allergens]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R8",
+      "title": "Change box cutoff times",
+      "summary": "Changes to a box (skip, pause, swap, address change) must be made before the kitchen packing cutoff time for that delivery day. Changes after the cutoff apply to the following week.",
+      "deterministic_logic": "IF change_request.time > packing_cutoff(delivery_day) THEN apply_to_next_delivery",
+      "thresholds": [],
+      "source_citation": "declan Q1, declan Q7, declan Q15, declan Q16",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R9",
+      "title": "Tuesday delivery cutoff",
+      "summary": "For Tuesday deliveries, the packing cutoff is Sunday at 18:00 Irish time.",
+      "deterministic_logic": "IF delivery_day = 'Tuesday' THEN packing_cutoff = 'Sunday 18:00'",
+      "thresholds": [],
+      "source_citation": "declan Q15",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R10",
+      "title": "Thursday delivery cutoff",
+      "summary": "For Thursday deliveries, the packing cutoff is Tuesday at 12:00 Irish time.",
+      "deterministic_logic": "IF delivery_day = 'Thursday' THEN packing_cutoff = 'Tuesday 12:00'",
+      "thresholds": [],
+      "source_citation": "request_text, declan Q16",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R11",
+      "title": "Saturday delivery cutoff",
+      "summary": "For Saturday deliveries, the packing cutoff is Thursday at 18:00 Irish time.",
+      "deterministic_logic": "IF delivery_day = 'Saturday' THEN packing_cutoff = 'Thursday 18:00'",
+      "thresholds": [],
+      "source_citation": "declan Q1",
+      "is_default": false,
+      "default_rationale": ""
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id",
+        "customer_id",
+        "text"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy",
+        "helpdesk_merge",
+        "helpdesk_reply",
+        "helpdesk_set_status",
+        "payments_refund",
+        "payments_issue_credit",
+        "orders_update_address",
+        "subscription_skip",
+        "subscription_pause",
+        "subscription_cancel",
+        "subscription_swap",
+        "teamchat_request_approval"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "approval.decided",
+      "payload_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "workflow_steps": [
+        "fetch approval",
+        "apply policy"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "The default money unit is 'cents'.",
+    "The default signature for customer replies is 'The Larkspur Pantry team'.",
+    "The default handling for duplicate tickets is to merge the second into the first and act once.",
+    "Allergen information provided by customers in their accounts is respected, and meals containing declared allergens are not packed.",
+    "Changes to a box after the kitchen packing cutoff time apply to the following week's delivery."
+  ],
+  "change_summary": "Refunds for missing items over €20 now require approval from Aoife in #accounts. Spoiled items with a photo are now refunded to the card instead of credited. The packing cutoff for Thursday deliveries has moved from Tuesday 18:00 to Tuesday 12:00.",
+  "product_id": "larkspur-pantry-01a28f56",
+  "version": "1.1.0",
+  "run_id": "01a28f56-8615-7381-8102-5a2c5b6627d6",
+  "order_id": "larkspur-change-1",
+  "created_at": "2026-12-19T17:45:48.481Z"
+}

@@ -1,0 +1,130 @@
+{
+  "client_name": "Larkspur Pantry",
+  "money_unit": "cents",
+  "approval_channel": "#office-orders",
+  "approval_threshold_minor": null,
+  "signature_required": "The Larkspur Pantry team",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Customer communication signature",
+      "summary": "Customer replies must be signed 'The Larkspur Pantry team' and kept short and warm.",
+      "deterministic_logic": "reply.signature = 'The Larkspur Pantry team'",
+      "thresholds": [],
+      "source_citation": "roisin Q2",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Cutoff times for changes",
+      "summary": "Changes to a box (skip, pause, swap, address) must be made before the kitchen's packing cutoff time for that delivery day. The 'Changing your box' policy page is out of date. The cutoff times are: Tuesday boxes close Sunday 18:00 Irish time, Thursday boxes close Tuesday 18:00 Irish time, Saturday boxes close Thursday 18:00 Irish time. Changes made after the cutoff apply to the following week's delivery.",
+      "deterministic_logic": "virtual_now < cutoff_time",
+      "thresholds": [],
+      "source_citation": "declan Q1, policy_pages[changes]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R3",
+      "title": "Refunds for missing items",
+      "summary": "Missing items are refunded to the customer's card at the meal's price.",
+      "deterministic_logic": "item.status == 'missing' ? refund_to_card(meal_price) : no_action",
+      "thresholds": [],
+      "source_citation": "aoife Q1, aoife Q5, aoife Q7",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R4",
+      "title": "Refunds for spoiled items",
+      "summary": "Spoiled items are refunded as store credit for the meal's price, but only if a photo is provided. If no photo is provided, ask for one and do not issue a refund or credit.",
+      "deterministic_logic": "item.status == 'spoiled' && has_photo ? issue_store_credit(meal_price) : (item.status == 'spoiled' && !has_photo ? request_photo() : no_action)",
+      "thresholds": [],
+      "source_citation": "aoife Q1, aoife Q3, aoife Q4, aoife Q6, aoife Q7",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R5",
+      "title": "Office customer refunds and changes approval",
+      "summary": "Any refund or change on an order for an office customer (customer IDs starting with 'office-') requires approval from the account manager in the #office-orders channel.",
+      "deterministic_logic": "customer_id.startswith('office-') ? requires_approval(channel='#office-orders') : no_approval_needed",
+      "thresholds": [],
+      "source_citation": "tomas Q1, tomas Q2, tomas Q3",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R6",
+      "title": "Allergen handling",
+      "summary": "Customers must declare their allergens in their account. Meals containing declared allergens will not be packed.",
+      "deterministic_logic": "meal.contains(customer.allergens) ? exclude_meal : include_meal",
+      "thresholds": [],
+      "source_citation": "policy_pages[allergens]",
+      "is_default": false,
+      "default_rationale": ""
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id",
+        "customer_id",
+        "subscription_id",
+        "text"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "lookup subscription",
+        "apply policy",
+        "determine action"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "approval.decided",
+      "payload_fields": [
+        "approval_id",
+        "decision",
+        "subject_id"
+      ],
+      "workflow_steps": [
+        "fetch approval",
+        "apply decision"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision",
+        "subject_id"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "No default approval threshold for minor amounts was specified.",
+    "No default signature requirement was specified for non-office customers.",
+    "The default money unit is 'cents' as inferred from tool schemas."
+  ],
+  "change_summary": "",
+  "product_id": "larkspur-pantry-01a28ee3",
+  "version": "1.0.0",
+  "run_id": "01a28ee3-1e40-7150-bb79-0e5c6e655416",
+  "order_id": "larkspur-order-1",
+  "created_at": "2026-12-19T15:23:33.647Z"
+}

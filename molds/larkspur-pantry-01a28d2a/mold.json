@@ -1,0 +1,127 @@
+{
+  "client_name": "Larkspur Pantry",
+  "money_unit": "cents",
+  "approval_channel": "",
+  "approval_threshold_minor": null,
+  "signature_required": "",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Refund for missing or spoiled items",
+      "summary": "Missing items are refunded to the customer's card at the meal's price. Spoiled items are refunded to the customer's card only with a photo; otherwise, store credit is issued.",
+      "deterministic_logic": "IF ticket.complaint_type == 'missing' THEN refund(meal_price) ELSE IF ticket.complaint_type == 'spoiled' AND ticket.has_photo THEN refund(meal_price) ELSE IF ticket.complaint_type == 'spoiled' AND NOT ticket.has_photo THEN issue_credit(meal_price)",
+      "thresholds": [],
+      "source_citation": "aoife (accounts)",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Refund for spoiled items without photo",
+      "summary": "For spoiled items without a photo, store credit is issued for the meal's price.",
+      "deterministic_logic": "IF ticket.complaint_type == 'spoiled' AND NOT ticket.has_photo THEN issue_credit(meal_price)",
+      "thresholds": [],
+      "source_citation": "aoife (accounts)",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R3",
+      "title": "Cutoff for delivery changes",
+      "summary": "Changes to a delivery (skip, pause, cancel, address change, meal swap) must be made before the packing cutoff time for that delivery day. Changes after the cutoff apply to the following week.",
+      "deterministic_logic": "virtual_now < cutoff_time",
+      "thresholds": [],
+      "source_citation": "declan (kitchen-operations), policy_pages[changes]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R4",
+      "title": "Address change cutoff",
+      "summary": "Address changes can be made up to 48 hours before the delivery day.",
+      "deterministic_logic": "virtual_now < delivery_day - 48 hours",
+      "thresholds": [],
+      "source_citation": "policy_pages[changes]",
+      "is_default": true,
+      "default_rationale": "The 'Changing your box' page states a 48-hour cutoff, but Declan from kitchen operations states that cutoffs are specific to delivery days and are earlier than 48 hours for some days. The system will use the specific cutoffs provided by the kitchen operations."
+    },
+    {
+      "id": "R5",
+      "title": "Handle all tickets same day",
+      "summary": "All customer tickets should be resolved on the same day they are received.",
+      "deterministic_logic": "ticket.received_at == virtual_now.date()",
+      "thresholds": [],
+      "source_citation": "aoife (accounts)",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R6",
+      "title": "Allergen handling",
+      "summary": "Customers must declare their allergens in their account. Meals containing declared allergens will never be packed.",
+      "deterministic_logic": "IF meal.contains(customer.allergens) THEN exclude_meal",
+      "thresholds": [],
+      "source_citation": "policy_pages[allergens]",
+      "is_default": false,
+      "default_rationale": ""
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id",
+        "customer_id",
+        "text"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy",
+        "reply to customer"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id",
+      "source_citation": "tools"
+    },
+    {
+      "kind": "approval.decided",
+      "payload_fields": [
+        "approval_id",
+        "decision",
+        "ticket_id",
+        "order_id"
+      ],
+      "workflow_steps": [
+        "fetch approval",
+        "apply policy"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "For missing or spoiled items without a photo, store credit is issued by default.",
+    "Address changes are subject to the specific packing cutoff times for each delivery day, not a fixed 48-hour window."
+  ],
+  "change_summary": "",
+  "product_id": "larkspur-pantry-01a28d2a",
+  "version": "1.0.0",
+  "run_id": "01a28d2a-eab1-76f3-8420-faad64fc38bb",
+  "order_id": "larkspur-order-1",
+  "created_at": "2026-12-19T07:20:11.299Z"
+}

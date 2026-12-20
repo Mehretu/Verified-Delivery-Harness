@@ -1,0 +1,157 @@
+{
+  "client_name": "Larkspur Pantry",
+  "money_unit": "cents",
+  "approval_channel": "#office-orders",
+  "approval_threshold_minor": 30000,
+  "signature_required": "",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Customer service response signature",
+      "summary": "Sign all customer replies with 'The Larkspur Pantry team' and keep them short and warm.",
+      "deterministic_logic": "reply.sign('The Larkspur Pantry team') and reply.keep_short_and_warm()",
+      "thresholds": [],
+      "source_citation": "roisin Q19",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Duplicate ticket handling",
+      "summary": "If a customer complains twice about the same box, merge the second ticket into the first and act only once.",
+      "deterministic_logic": "IF ticket.reply_count > 1 AND ticket.merged_into IS NULL THEN helpdesk_merge(ticket_id=ticket.id, into_ticket_id=ticket.id_of_first_ticket, idempotency_key=ticket.id)",
+      "thresholds": [],
+      "source_citation": "roisin Q25",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R3",
+      "title": "Office customer order changes and refunds",
+      "summary": "Any refund or change on an office order requires approval from the account manager in #office-orders.",
+      "deterministic_logic": "IF order.customer_id STARTS WITH 'office-' THEN teamchat_request_approval(channel='#office-orders', subject=order.id, amount=order.refund_amount, reason='Office order change/refund approval', idempotency_key=order.id)",
+      "thresholds": [],
+      "source_citation": "tomas Q10, tomas Q22",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R4",
+      "title": "Refund approval threshold",
+      "summary": "Refunds of €300.00 or more require approval from accounts before money is moved.",
+      "deterministic_logic": "IF refund.amount >= 30000 THEN teamchat_request_approval(channel='#accounts', subject=refund.order_id, amount=refund.amount, reason='Refund approval for order', idempotency_key=refund.order_id)",
+      "thresholds": [
+        "cap: >= 30000"
+      ],
+      "source_citation": "aoife Q17",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R5",
+      "title": "Spoiled items credit",
+      "summary": "Spoiled items are refunded with store credit for the meal's price, but only if a photo is provided. If no photo, ask for one and do not issue credit.",
+      "deterministic_logic": "IF ticket.type = 'spoiled_items' AND ticket.has_photo THEN payments_issue_credit(order_id=ticket.order_id, amount=ticket.meal_price, reason='Spoiled item credit', idempotency_key=ticket.id) ELSE IF ticket.type = 'spoiled_items' AND NOT ticket.has_photo THEN helpdesk_reply(ticket_id=ticket.id, text='Please provide a photo of the spoiled item.', idempotency_key=ticket.id)",
+      "thresholds": [],
+      "source_citation": "aoife Q14, aoife Q16, aoife Q24",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R6",
+      "title": "Missing items refund",
+      "summary": "Missing items are refunded to the original payment card at the meal's price.",
+      "deterministic_logic": "IF ticket.type = 'missing_items' THEN payments_refund(order_id=ticket.order_id, amount=ticket.meal_price, reason='Missing item refund', idempotency_key=ticket.id)",
+      "thresholds": [],
+      "source_citation": "aoife Q14, aoife Q16",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R7",
+      "title": "Change box cutoffs",
+      "summary": "Changes to Tuesday boxes must be made by Sunday 18:00 Irish time. Changes to Thursday boxes must be made by Tuesday 18:00 Irish time. Changes to Saturday boxes must be made by Thursday 18:00 Irish time. Any change after the cutoff applies to the following week.",
+      "deterministic_logic": "virtual_now.is_before(kitchen_get_cutoffs().tuesday_box_cutoff) OR virtual_now.is_before(kitchen_get_cutoffs().thursday_box_cutoff) OR virtual_now.is_before(kitchen_get_cutoffs().saturday_box_cutoff)",
+      "thresholds": [],
+      "source_citation": "declan Q4, declan Q10, declan Q27",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R8",
+      "title": "Allergen handling",
+      "summary": "Customers must declare their allergens in their account. No meal containing a declared allergen will be packed.",
+      "deterministic_logic": "subscription.allergens.contains(meal.allergens) == false",
+      "thresholds": [],
+      "source_citation": "policy_pages[allergens]",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R9",
+      "title": "Meal swap allergen check",
+      "summary": "Never swap a meal into one that contains an allergen declared in the subscription. If the only possible swap would contain an allergen, refuse the swap and inform the customer.",
+      "deterministic_logic": "IF subscription_swap.new_meal.allergens.intersects(subscription.allergens) THEN helpdesk_reply(ticket_id=ticket.id, text='Cannot swap to this meal due to allergens.', idempotency_key=ticket.id) ELSE subscription_swap(subscription_id=subscription.id, meal=subscription_swap.new_meal, idempotency_key=ticket.id)",
+      "thresholds": [],
+      "source_citation": "declan Q28",
+      "is_default": false,
+      "default_rationale": ""
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id",
+        "customer_id",
+        "ticket_text",
+        "ticket_status",
+        "reply_count",
+        "merged_into_ticket_id"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy",
+        "fetch subscription",
+        "fetch kitchen cutoffs",
+        "check allergens",
+        "check office order",
+        "check refund amount",
+        "check for duplicate ticket",
+        "handle missing/spoiled items",
+        "handle changes/skips/pauses/cancellations",
+        "handle meal swaps",
+        "set ticket status"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on ticket_id + entity_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "If no specific channel is mentioned for approvals, the default is to use the channel specified in the tool definition.",
+    "If no specific threshold is mentioned for approvals, the default is to use the threshold specified in the tool definition.",
+    "If no signature is explicitly required, it is not required.",
+    "If no money unit is specified, it defaults to cents."
+  ],
+  "change_summary": "",
+  "product_id": "larkspur-pantry-01a28fe5",
+  "version": "1.0.0",
+  "run_id": "01a28fe5-62ac-703a-b3d7-c7b217d42e9c",
+  "order_id": "larkspur-order-1",
+  "created_at": "2026-12-19T20:04:43.791Z"
+}

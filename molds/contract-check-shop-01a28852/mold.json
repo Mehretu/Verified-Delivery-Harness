@@ -1,0 +1,69 @@
+{
+  "client_name": "Contract check shop",
+  "money_unit": "cents",
+  "approval_channel": "#approvals",
+  "approval_threshold_minor": null,
+  "signature_required": "",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Automated Refund Execution",
+      "summary": "Automatically issue card refunds for requested amounts up to the remaining paid balance.",
+      "deterministic_logic": "if requested_amount <= payments_get(order_id).remaining: payments_refund(order_id, requested_amount)",
+      "thresholds": [
+        "cap: <= remaining paid"
+      ],
+      "source_citation": "sam Q2",
+      "is_default": false,
+      "default_rationale": ""
+    },
+    {
+      "id": "R2",
+      "title": "Refund Notification",
+      "summary": "Post every refund request to the #approvals channel.",
+      "deterministic_logic": "teamchat_post(channel='#approvals', text='Refund requested: ' + order_id + ' amount: ' + amount)",
+      "thresholds": [],
+      "source_citation": "request_text",
+      "is_default": true,
+      "default_rationale": "The client explicitly requested all refunds be posted to #approvals; no specific formatting or conditional logic was provided, so a standard notification is assumed."
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on product_id + entity_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [
+    "Refund notification channel set to #approvals as requested."
+  ],
+  "change_summary": "Added rule R2 to post all refund requests to the #approvals channel per client request.",
+  "product_id": "contract-check-shop-01a28852",
+  "version": "1.1.0",
+  "run_id": "01a28852-d37f-7430-9150-c72790a450e3",
+  "order_id": "check-change-1",
+  "created_at": "2026-12-18T08:45:04.095Z"
+}

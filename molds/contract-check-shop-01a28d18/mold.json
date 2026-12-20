@@ -1,0 +1,57 @@
+{
+  "client_name": "Contract check shop",
+  "money_unit": "cents",
+  "approval_channel": "",
+  "approval_threshold_minor": null,
+  "signature_required": "",
+  "rules": [
+    {
+      "id": "R1",
+      "title": "Automated Refund Processing",
+      "summary": "Refund the requested amount to the customer's original payment method without manual approval, provided it does not exceed the remaining paid amount.",
+      "deterministic_logic": "if requested_amount <= payments_get(order_id).remaining then payments_refund(order_id, requested_amount)",
+      "thresholds": [
+        "cap: <= remaining paid"
+      ],
+      "source_citation": "sam Q1",
+      "is_default": false,
+      "default_rationale": ""
+    }
+  ],
+  "delivery_kinds": [
+    {
+      "kind": "ticket.created",
+      "payload_fields": [
+        "ticket_id",
+        "order_id"
+      ],
+      "workflow_steps": [
+        "fetch ticket",
+        "lookup order",
+        "apply policy"
+      ],
+      "approval_required": false,
+      "idempotency_notes": "Key writes on product_id + entity_id",
+      "source_citation": "tools"
+    }
+  ],
+  "webhook_events": [
+    {
+      "event_type": "approval.decided",
+      "required_fields": [
+        "approval_id",
+        "decision"
+      ],
+      "action_when_received": "Execute or reject pending action once",
+      "duplicate_guard": "Deduplicate on webhook-id and approval_id",
+      "source_citation": "tools"
+    }
+  ],
+  "defaults_summary": [],
+  "change_summary": "Initial product specification.",
+  "product_id": "contract-check-shop-01a28d18",
+  "version": "1.0.0",
+  "run_id": "01a28d18-e0bd-74a6-b5ac-c9da5dc290df",
+  "order_id": "check-order-1",
+  "created_at": "2026-12-19T06:59:20.316Z"
+}
